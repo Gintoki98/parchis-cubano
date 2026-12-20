@@ -148,6 +148,7 @@ public class VistaParchis extends ApplicationAdapter {
     // ------------------------------------------------------------------
     private final Supplier<FachadaPartida> fabrica;
     private FachadaPartida partida;
+    private DadosAnimados dadosAnimados;
 
     private OrthographicCamera camara;
     private Viewport viewport;
@@ -238,6 +239,8 @@ public class VistaParchis extends ApplicationAdapter {
         camara = new OrthographicCamera();
         viewport = new FitViewport(MUNDO_ANCHO, MUNDO_ALTO, camara);
         viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
+        dadosAnimados = new DadosAnimados(new Rectangle(230f, 240f, 340f, 340f), 72f);
+        dadosAnimados.setMostrarBandeja(false); // sin superficie oscura: no tapar el tablero
 
         formas = new ShapeRenderer();
         lote = new SpriteBatch();
@@ -268,6 +271,7 @@ public class VistaParchis extends ApplicationAdapter {
         lote.setProjectionMatrix(camara.combined);
 
         procesarEntrada();
+        dadosAnimados.actualizar(Gdx.graphics.getDeltaTime());
 
         actualizarZonasFichas();
         actualizarChips();
@@ -278,6 +282,7 @@ public class VistaParchis extends ApplicationAdapter {
         dibujarPanel();
         dibujarTextosTablero();
         dibujarTextosPanel();
+        dadosAnimados.dibujar(formas);
         dibujarOverlayVictoria();
     }
 
@@ -507,6 +512,10 @@ public class VistaParchis extends ApplicationAdapter {
             return;
         }
 
+        if (dadosAnimados.estaAnimando()) {
+            return;
+        }
+
         if (Gdx.input.isKeyJustPressed(Input.Keys.SPACE)) {
             intentarTirar();
         }
@@ -524,6 +533,11 @@ public class VistaParchis extends ApplicationAdapter {
             return;
         }
         Vector2 p = obtenerPuntero();
+
+        if (partida.getFase() == FaseTurno.ESPERANDO_TIRADA) {
+            intentarTirar();
+            return;
+        }
 
         if (RECT_TIRAR.contains(p.x, p.y)) {
             intentarTirar();
@@ -587,8 +601,22 @@ public class VistaParchis extends ApplicationAdapter {
     }
 
     private void intentarTirar() {
-        if (partida.getFase() == FaseTurno.ESPERANDO_TIRADA && !partida.isTerminada()) {
-            enviarComando(new AccionTirar(partida.getJugadorActualId()));
+        if (dadosAnimados.estaAnimando() || partida.isTerminada()
+                || partida.getFase() != FaseTurno.ESPERANDO_TIRADA) {
+            return;
+        }
+        int jugadorId = partida.getJugadorActualId();
+        if (enviarComando(new AccionTirar(jugadorId))) {
+            ResultadoDados tirada = partida.getUltimaTirada();
+            if (tirada != null) {
+                dadosAnimados.lanzar(tirada, null);
+                // Al posarse, los dados vuelan a reposar sobre la casa del jugador que tiro.
+                Rectangle casa = rectCasa(ColorJugador.values()[jugadorId]);
+                float centroX = casa.x + casa.width / 2f;
+                float centroY = casa.y + casa.height / 2f;
+                dadosAnimados.establecerDestinoAlPosarse(
+                        centroX - 44f, centroY, centroX + 44f, centroY);
+            }
         }
     }
 
@@ -611,7 +639,7 @@ public class VistaParchis extends ApplicationAdapter {
         }
     }
 
-    private void enviarComando(ComandoAccion comando) {
+    private boolean enviarComando(ComandoAccion comando) {
         ResultadoComando resultado = partida.despachar(comando);
         if (resultado.isExito()) {
             limpiarSeleccion();
@@ -622,8 +650,10 @@ public class VistaParchis extends ApplicationAdapter {
                     agregarMensaje(evento.getMensaje());
                 }
             }
+            return true;
         } else {
             agregarMensaje("Error: " + resultado.getError());
+            return false;
         }
     }
 
@@ -641,6 +671,7 @@ public class VistaParchis extends ApplicationAdapter {
 
     private void reiniciarPartida() {
         partida = fabrica.get();
+        dadosAnimados.ocultar();
         limpiarSeleccion();
         mensajes.clear();
         agregarMensaje("Nueva partida. Turno de "
@@ -1288,7 +1319,7 @@ public class VistaParchis extends ApplicationAdapter {
         formas.end();
 
         // Pips de dados
-        if (partida.getUltimaTirada() != null) {
+        if (partida.getUltimaTirada() != null && !dadosAnimados.estaAnimando()) {
             formas.begin(ShapeRenderer.ShapeType.Filled);
             dibujarPips(partida.getUltimaTirada().getDado1(), 825f, 688f, 52f);
             dibujarPips(partida.getUltimaTirada().getDado2(), 885f, 688f, 52f);
@@ -1411,9 +1442,10 @@ public class VistaParchis extends ApplicationAdapter {
 
         // Dados / info
         ResultadoDados tirada = partida.getUltimaTirada();
-        String resDados = tirada == null ? "Resultado: -"
-                : "Resultado: " + tirada.getDado1() + " + " + tirada.getDado2()
-                        + " = " + tirada.getSuma();
+        String resDados = dadosAnimados.estaAnimando() ? "Tirando..."
+                : (tirada == null ? "Resultado: -"
+                        : "Resultado: " + tirada.getDado1() + " + " + tirada.getDado2()
+                                + " = " + tirada.getSuma());
         izquierdaArriba(resDados, 952f, 736f, TEXTO_CLARO, 1.0f);
         izquierdaArriba("Dobles seguidos: " + partida.getDoblesConsecutivos(),
                 952f, 712f, TEXTO_SUAVE, 1.0f);
