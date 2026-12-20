@@ -1,0 +1,13 @@
+# Artefactos de compilacion
+build/
+*.class
+
+# IDEs y SO
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
