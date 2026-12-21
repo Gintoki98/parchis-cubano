@@ -48,10 +48,10 @@ Primero PC (Java), luego port a Android reutilizando lógica.
 - Commits pequeños por fase.
 
 ## 7. Fases
-- Fase 1: lógica pura + pruebas (sin UI).
-- Fase 2: UI Swing o libGDX (referencia visual: tablero clásico de Parchís adjuntado por el usuario).
-- Fase 3: IA básica.
-- Fase 4: port Android (reutilizar modelo/controlador).
+- Fase 1: lógica pura + pruebas. (hecha)
+- Fase 2: vista libGDX hot-seat + comandos. (hecha)
+- Fase 3: red LAN host autoritativo + clientes TCP + lobby. (en curso)
+- Fase 4: port Android (reutilizar modelo/controlador/comandos/red).
 
 ## 8. Multiplayer (objetivo final)
 - Modalidad objetivo: LAN/Wi-Fi, host autoritativo (PC o un móvil), clientes TCP.
@@ -66,4 +66,30 @@ Primero PC (Java), luego port a Android reutilizando lógica.
 - `AccionMoverFicha(jugadorId, fichaId, movimiento)` donde `movimiento` indica qué valor de la piscina se usa (dado individual o bonus).
 - `AccionPasarTurno(jugadorId)`
 - `AccionSacarFicha(jugadorId, fichaId)` (si se modela separado de mover)
+- `AccionDeshacer(jugadorId)`
 - Las acciones se validan en `controlador`; la vista solo las emite y refleja el estado resultante.
+
+## 10. Red LAN (Fase 3)
+- Topología: 1 host autoritativo + N clientes (hasta 4 jugadores totales).
+- Transporte: TCP sobre LAN/Wi-Fi. Puerto configurable (por defecto 5050).
+- Descubrimiento: IP manual del host (más robusto con ancho de banda inestable). Broadcast UDP opcional, no obligatorio.
+- El host ejecuta `GestorPartida` y valida todas las acciones. Los clientes NO calculan reglas ni generan dados.
+- El host mantiene el mapa conexión → colores asignados y lo usa para autorizar comandos y para el lobby.
+- Los clientes envían comandos (sección 9) y reciben eventos/estado del host.
+- Serialización: Java puro (DataOutputStream/DataInputStream o JSON simple). Sin dependencias pesadas.
+- Lobby: crear partida (host), unirse (cliente), elegir color, esperar a que estén los 4 (o iniciar con los conectados).
+- Sincronización: el host envía estado completo al conectar y eventos incrementales durante la partida.
+- Turnos: el host indica de quién es el turno; la vista del cliente bloquea input cuando no le toca.
+- Desconexión: el host marca al jugador como desconectado y continúa (o pausa según decisión); reconexión básica opcional.
+- Los dados los tira el host cuando el jugador en turno envía `AccionTirar`; el resultado se difunde a todos.
+
+## 11. Lobby y asignación de jugadores (Fase 3)
+- Una conexión (persona) puede controlar 1..4 colores. El host impide que dos conexiones reclamen el mismo color.
+- Un color puede quedar sin asignar (inactivo). La partida puede iniciar con 2..4 colores activos; los inactivos no tienen turno ni participan.
+- Mínimo 2 colores activos, máximo 4. Una sola conexión puede reclamar los 4 colores para pruebas o modo solitario.
+- El host valida que cada comando (`AccionTirar`, `AccionMoverFicha`, etc.) provenga de la conexión dueña de ese `jugadorId`; si no, lo rechaza.
+- La rotación de turnos y el cálculo de "jugador siguiente" (p. ej. casilla de inicio con 2 ocupantes) se hacen SOLO entre colores activos.
+- En hot-seat local se aplica el mismo modelo: una sesión local puede controlar varios colores y la vista cambia el color activo según el turno.
+- La UI del cliente muestra "tus colores" y resalta el color en turno; bloquea input si el turno no es de ninguno de sus colores.
+- Victoria: primer color activo en coronar sus 4 fichas.
+- El host mantiene el mapa conexión → colores asignados y lo usa para autorizar comandos y para el lobby.

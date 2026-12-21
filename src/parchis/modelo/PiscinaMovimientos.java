@@ -69,6 +69,20 @@ public class PiscinaMovimientos {
             return tipo == TipoEntrada.DADO && valor == Reglas.VALOR_SALIDA;
         }
 
+        /** Crea una entrada con id explicito (espejo remoto de la piscina del host). */
+        public static Entrada crearConId(int id, TipoEntrada tipo, int valor, Ficha origen) {
+            if (id <= 0) {
+                throw new IllegalArgumentException("El id de entrada debe ser positivo");
+            }
+            if (tipo == null) {
+                throw new IllegalArgumentException("El tipo de entrada es obligatorio");
+            }
+            if (tipo != TipoEntrada.DADO && origen == null) {
+                throw new IllegalArgumentException("Un bonus necesita su ficha de origen");
+            }
+            return new Entrada(id, tipo, valor, origen);
+        }
+
         @Override
         public String toString() {
             switch (tipo) {

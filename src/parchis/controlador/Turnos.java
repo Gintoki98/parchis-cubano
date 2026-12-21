@@ -9,7 +9,7 @@ import parchis.modelo.ColorJugador;
 import parchis.modelo.Reglas;
 
 /**
- * Orden ciclico de turnos de los 4 jugadores. Por defecto:
+ * Orden ciclico de turnos entre colores activos (2..4). Por defecto (hot-seat):
  * ROJO -> AZUL -> AMARILLO -> VERDE -> ROJO.
  */
 public class Turnos {
@@ -21,8 +21,9 @@ public class Turnos {
     }
 
     public Turnos(ColorJugador... orden) {
-        if (orden == null || orden.length != Reglas.JUGADORES) {
-            throw new IllegalArgumentException("Se requieren exactamente " + Reglas.JUGADORES + " colores");
+        if (orden == null || orden.length < 2 || orden.length > Reglas.JUGADORES) {
+            throw new IllegalArgumentException(
+                    "Se requieren entre 2 y " + Reglas.JUGADORES + " colores activos");
         }
         boolean[] vistos = new boolean[ColorJugador.values().length];
         for (ColorJugador color : orden) {

@@ -42,6 +42,9 @@ import parchis.modelo.Jugador;
 import parchis.modelo.PiscinaMovimientos;
 import parchis.modelo.Reglas;
 import parchis.modelo.Tablero;
+import parchis.red.ClienteRed;
+import parchis.red.ProtocoloRed;
+import parchis.red.ServidorPartida;
 
 /**
  * Vista 2D libGDX del Parchis cubano (Fase 2, hot-seat).
@@ -53,6 +56,19 @@ import parchis.modelo.Tablero;
  * implementacion de la fachada por un cliente TCP.</p>
  */
 public class VistaParchis extends ApplicationAdapter {
+
+    /** Modo de sesion: local hot-seat, host LAN o cliente LAN. */
+    public enum ModoVista {
+        LOCAL, HOST, CLIENTE
+    }
+
+    private static final Rectangle RECT_COLOR_LOBBY_0 = new Rectangle(60f, 560f, 270f, 90f);
+    private static final Rectangle RECT_INICIAR = new Rectangle(490f, 180f, 300f, 54f);
+    private static final Rectangle RECT_SALIR_LOBBY = new Rectangle(490f, 60f, 300f, 44f);
+
+    private static Rectangle rectColorLobby(int colorId) {
+        return new Rectangle(60f + colorId * 295f, 560f, 270f, 90f);
+    }
 
     // ------------------------------------------------------------------
     // Geometria virtual y layout
@@ -151,6 +167,14 @@ public class VistaParchis extends ApplicationAdapter {
     private final Supplier<FachadaPartida> fabrica;
     private FachadaPartida partida;
     private DadosAnimados dadosAnimados;
+    private final ModoVista modo;
+    private final String ipRed;
+    private final int puertoRed;
+    private final String nombreRed;
+    private ClienteRed clienteRed;
+    private ServidorPartida servidorRed;
+    private boolean enLobby;
+    private int secuenciaAnimadaVista;
 
     private OrthographicCamera camara;
     private Viewport viewport;
@@ -243,6 +267,25 @@ public class VistaParchis extends ApplicationAdapter {
     public VistaParchis(Supplier<FachadaPartida> fabrica) {
         this.fabrica = fabrica;
         this.partida = fabrica.get();
+        this.modo = ModoVista.LOCAL;
+        this.ipRed = null;
+        this.puertoRed = 5050;
+        this.nombreRed = "Local";
+        this.enLobby = false;
+        inicializarMapeo();
+    }
+
+    /** Modo de red: HOST levanta el servidor y se conecta por loopback; CLIENTE se une por IP. */
+    public VistaParchis(ModoVista modo, String ip, int puerto, String nombre) {
+        this.fabrica = () -> new DespachadorLocal();
+        this.modo = modo == null ? ModoVista.LOCAL : modo;
+        this.ipRed = ip;
+        this.puertoRed = puerto > 0 ? puerto : 5050;
+        this.nombreRed = nombre == null || nombre.isEmpty() ? "Jugador" : nombre;
+        this.enLobby = this.modo != ModoVista.LOCAL;
+        if (!this.enLobby) {
+            this.partida = fabrica.get();
+        }
         inicializarMapeo();
     }
 
@@ -263,10 +306,30 @@ public class VistaParchis extends ApplicationAdapter {
         fuente = new BitmapFont();
         layout = new GlyphLayout();
 
+        if (enLobby) {
+            conectarRed();
+            return;
+        }
+
         mensajes.clear();
         agregarMensaje("Nueva partida. Turno de "
                 + DespachadorLocal.etiquetaJugador(partida.getJugadorActualId())
                 + ". Pulsa Tirar dados.");
+    }
+
+    private void conectarRed() {
+        if (modo == ModoVista.HOST) {
+            servidorRed = new ServidorPartida(puertoRed);
+            if (!servidorRed.start()) {
+                return; // el lobby mostrara el aviso de conexion
+            }
+        }
+        String ip = modo == ModoVista.HOST ? "127.0.0.1" : ipRed;
+        int puerto = servidorRed != null ? servidorRed.getPuerto() : puertoRed;
+        clienteRed = new ClienteRed();
+        if (clienteRed.conectar(ip, puerto, nombreRed)) {
+            partida = clienteRed.getFachada();
+        }
     }
 
     @Override
@@ -286,10 +349,24 @@ public class VistaParchis extends ApplicationAdapter {
         formas.setProjectionMatrix(camara.combined);
         lote.setProjectionMatrix(camara.combined);
 
+        if (enLobby) {
+            procesarEntradaLobby();
+            ProtocoloRed.LobbyRed lobby = clienteRed != null ? clienteRed.getLobby() : null;
+            if (lobby != null && lobby.iniciado && partida != null && !partida.isTerminada()) {
+                enLobby = false;
+                secuenciaAnimadaVista = partida.getSecuenciaTirada();
+                agregarMensaje("Partida iniciada.");
+            } else {
+                dibujarLobby();
+                return;
+            }
+        }
+
         procesarEntrada();
         tiempoVista += Gdx.graphics.getDeltaTime();
         dadosAnimados.actualizar(Gdx.graphics.getDeltaTime());
         actualizarAnimacionesFichas(Gdx.graphics.getDeltaTime());
+        procesarEventosRemotos();
 
         actualizarZonasFichas();
         actualizarChips();
@@ -306,6 +383,12 @@ public class VistaParchis extends ApplicationAdapter {
 
     @Override
     public void dispose() {
+        if (clienteRed != null) {
+            clienteRed.cerrar();
+        }
+        if (servidorRed != null) {
+            servidorRed.stop();
+        }
         if (formas != null) {
             formas.dispose();
         }
@@ -315,6 +398,188 @@ public class VistaParchis extends ApplicationAdapter {
         if (fuente != null) {
             fuente.dispose();
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Lobby de red y eventos remotos (Fase 3)
+    // ------------------------------------------------------------------
+
+    private void procesarEventosRemotos() {
+        for (EventoPartida evento : partida.drenarEventosPendientes()) {
+            agregarMensaje(evento.getMensaje());
+        }
+        int secuencia = partida.getSecuenciaTirada();
+        if (secuencia > secuenciaAnimadaVista) {
+            secuenciaAnimadaVista = secuencia;
+            ResultadoDados tirada = partida.getUltimaTirada();
+            if (tirada != null && !dadosAnimados.estaAnimando() && !partida.isTerminada()) {
+                dadosAnimados.lanzar(tirada, null);
+                int jugadorTirada = partida.getUltimaTiradaJugadorId();
+                if (jugadorTirada >= 0) {
+                    destinarDadosACasa(jugadorTirada);
+                }
+            }
+        }
+    }
+
+    private void destinarDadosACasa(int jugadorId) {
+        Rectangle casa = rectCasa(ColorJugador.values()[jugadorId]);
+        float centroX = casa.x + casa.width / 2f;
+        float centroY = casa.y + casa.height / 2f;
+        dadosAnimados.establecerDestinoAlPosarse(centroX - 44f, centroY, centroX + 44f, centroY);
+    }
+
+    private int duenoDelColor(ProtocoloRed.LobbyRed lobby, int colorId) {
+        if (lobby == null) {
+            return -1;
+        }
+        for (ProtocoloRed.ConexionInfo conexion : lobby.conexiones) {
+            if (conexion.colores.contains(Integer.valueOf(colorId))) {
+                return conexion.id;
+            }
+        }
+        return -1;
+    }
+
+    private int contarColoresActivos(ProtocoloRed.LobbyRed lobby) {
+        if (lobby == null) {
+            return 0;
+        }
+        java.util.HashSet<Integer> activos = new java.util.HashSet<Integer>();
+        for (ProtocoloRed.ConexionInfo conexion : lobby.conexiones) {
+            activos.addAll(conexion.colores);
+        }
+        return activos.size();
+    }
+
+    private void procesarEntradaLobby() {
+        if (clienteRed == null || !clienteRed.isConectado() || !Gdx.input.justTouched()) {
+            if (Gdx.input.justTouched()) {
+                Vector2 p = obtenerPuntero();
+                if (RECT_SALIR_LOBBY.contains(p.x, p.y)) {
+                    Gdx.app.exit();
+                }
+            }
+            return;
+        }
+        Vector2 p = obtenerPuntero();
+        ProtocoloRed.LobbyRed lobby = clienteRed.getLobby();
+        for (int colorId = 0; colorId < 4; colorId++) {
+            if (rectColorLobby(colorId).contains(p.x, p.y)) {
+                int dueno = duenoDelColor(lobby, colorId);
+                if (dueno < 0) {
+                    clienteRed.reclamarColor(colorId);
+                } else if (dueno == clienteRed.getMiConexionId()) {
+                    clienteRed.liberarColor(colorId);
+                }
+                return;
+            }
+        }
+        if (RECT_INICIAR.contains(p.x, p.y) && lobby != null && !lobby.iniciado
+                && contarColoresActivos(lobby) >= 2) {
+            clienteRed.iniciarPartida();
+            return;
+        }
+        if (RECT_SALIR_LOBBY.contains(p.x, p.y)) {
+            Gdx.app.exit();
+        }
+    }
+
+    private void dibujarLobby() {
+        ProtocoloRed.LobbyRed lobby = clienteRed != null ? clienteRed.getLobby() : null;
+        int miId = clienteRed != null ? clienteRed.getMiConexionId() : -1;
+
+        formas.begin(ShapeRenderer.ShapeType.Filled);
+        formas.setColor(PANEL_FONDO);
+        formas.rect(0f, 0f, MUNDO_ANCHO, MUNDO_ALTO);
+        for (int colorId = 0; colorId < 4; colorId++) {
+            Rectangle r = rectColorLobby(colorId);
+            int dueno = duenoDelColor(lobby, colorId);
+            Color base = COLOR_CASA[colorId].cpy();
+            if (dueno >= 0 && dueno != miId) {
+                base.lerp(Color.DARK_GRAY, 0.35f);
+            }
+            formas.setColor(base);
+            formas.rect(r.x, r.y, r.width, r.height);
+            if (dueno == miId && miId >= 0) {
+                formas.setColor(SELECCION);
+                formas.rect(r.x, r.y, r.width, 6f);
+            }
+        }
+        boolean puedeIniciar = lobby != null && !lobby.iniciado && contarColoresActivos(lobby) >= 2;
+        dibujarBotonFondo(RECT_INICIAR, puedeIniciar, BOTON_OK, false);
+        dibujarBotonFondo(RECT_SALIR_LOBBY, true, BOTON_ACTIVO, false);
+        formas.end();
+
+        formas.begin(ShapeRenderer.ShapeType.Line);
+        Gdx.gl.glLineWidth(1.5f);
+        formas.setColor(BOTON_BORDE);
+        for (int colorId = 0; colorId < 4; colorId++) {
+            Rectangle r = rectColorLobby(colorId);
+            formas.rect(r.x, r.y, r.width, r.height);
+        }
+        Gdx.gl.glLineWidth(1f);
+        formas.end();
+
+        lote.begin();
+        izquierdaArriba("Lobby de partida", 60f, 830f, TEXTO_CLARO, 1.8f);
+        String modoTxt = modo == ModoVista.HOST
+                ? "Eres el host (puerto " + (servidorRed != null ? servidorRed.getPuerto() : puertoRed) + ")"
+                : "Conectado a " + ipRed + ":" + puertoRed;
+        izquierdaArriba(modoTxt + "  ·  Conexion #" + miId, 60f, 790f, TEXTO_SUAVE, 1.0f);
+        izquierdaArriba("Toca un color para reclamarlo o liberarlo (puedes controlar varios).",
+                60f, 765f, TEXTO_SUAVE, 1.0f);
+        for (int colorId = 0; colorId < 4; colorId++) {
+            Rectangle r = rectColorLobby(colorId);
+            int dueno = duenoDelColor(lobby, colorId);
+            String estado = dueno < 0 ? "Libre"
+                    : (dueno == miId ? "Tuyo" : "Conexion #" + dueno);
+            Color texto = colorId == ColorJugador.AMARILLO.ordinal() ? TEXTO_OSCURO : TEXTO_CLARO;
+            izquierdaArriba("J" + (colorId + 1) + " " + ColorJugador.values()[colorId].getNombre().toUpperCase(),
+                    r.x + 16f, r.y + r.height - 12f, texto, 1.15f);
+            izquierdaArriba(estado, r.x + 16f, r.y + r.height - 42f, texto, 1.0f);
+        }
+        float y = 520f;
+        izquierdaArriba("Conexiones:", 60f, y, TEXTO_CLARO, 1.05f);
+        y -= 22f;
+        if (lobby != null) {
+            for (ProtocoloRed.ConexionInfo conexion : lobby.conexiones) {
+                StringBuilder sb = new StringBuilder();
+                sb.append("Conexion #").append(conexion.id);
+                if (conexion.nombre != null && !conexion.nombre.isEmpty()) {
+                    sb.append(" (").append(conexion.nombre).append(")");
+                }
+                sb.append(conexion.conectado ? "" : " [desconectado]");
+                sb.append(": ");
+                if (conexion.colores.isEmpty()) {
+                    sb.append("sin colores");
+                } else {
+                    for (int i = 0; i < conexion.colores.size(); i++) {
+                        if (i > 0) {
+                            sb.append(", ");
+                        }
+                        sb.append("J").append(conexion.colores.get(i).intValue() + 1);
+                    }
+                }
+                izquierdaArriba(sb.toString(), 60f, y, TEXTO_SUAVE, 1.0f);
+                y -= 20f;
+            }
+        }
+        izquierdaArriba("Colores activos: " + contarColoresActivos(lobby) + " / 4 (minimo 2 para iniciar)",
+                60f, 300f, TEXTO_CLARO, 1.05f);
+        if (lobby != null && lobby.iniciado) {
+            izquierdaArriba("Partida iniciada en el host.", 60f, 275f, TEXTO_SUAVE, 1.0f);
+        }
+        if (clienteRed != null && clienteRed.getUltimoErrorLobby() != null) {
+            izquierdaArriba(clienteRed.getUltimoErrorLobby(), 60f, 250f,
+                    new Color(1f, 0.55f, 0.45f, 1f), 0.95f);
+        }
+        centroTexto("Iniciar partida", RECT_INICIAR.x + RECT_INICIAR.width / 2f,
+                RECT_INICIAR.y + RECT_INICIAR.height / 2f,
+                puedeIniciar ? TEXTO_CLARO : TEXTO_SUAVE, 1.0f);
+        centroTexto("Salir", RECT_SALIR_LOBBY.x + RECT_SALIR_LOBBY.width / 2f,
+                RECT_SALIR_LOBBY.y + RECT_SALIR_LOBBY.height / 2f, TEXTO_CLARO, 1.0f);
+        lote.end();
     }
 
     // ------------------------------------------------------------------
@@ -536,6 +801,9 @@ public class VistaParchis extends ApplicationAdapter {
         if (hayDeslizamientoActivo()) {
             return;
         }
+        if (!partida.esTurnoPropio()) {
+            return; // en red: sin turno propio no hay entrada (el host manda)
+        }
 
         if (Gdx.input.isKeyJustPressed(Input.Keys.SPACE)) {
             intentarTirar();
@@ -623,12 +891,7 @@ public class VistaParchis extends ApplicationAdapter {
             ResultadoDados tirada = partida.getUltimaTirada();
             if (tirada != null) {
                 dadosAnimados.lanzar(tirada, null);
-                // Al posarse, los dados vuelan a reposar sobre la casa del jugador que tiro.
-                Rectangle casa = rectCasa(ColorJugador.values()[jugadorId]);
-                float centroX = casa.x + casa.width / 2f;
-                float centroY = casa.y + casa.height / 2f;
-                dadosAnimados.establecerDestinoAlPosarse(
-                        centroX - 44f, centroY, centroX + 44f, centroY);
+                destinarDadosACasa(jugadorId);
             }
         }
     }
@@ -689,6 +952,12 @@ public class VistaParchis extends ApplicationAdapter {
     }
 
     private void reiniciarPartida() {
+        if (modo != ModoVista.LOCAL) {
+            // En red no hay reinicio local: el host autoritativo manda.
+            enLobby = true;
+            limpiarSeleccion();
+            return;
+        }
         partida = fabrica.get();
         dadosAnimados.ocultar();
         deslizamientos.clear();
@@ -1582,9 +1851,11 @@ public class VistaParchis extends ApplicationAdapter {
         lote.begin();
         // Caja de turno
         izquierdaArriba("Turno: " + DespachadorLocal.etiquetaJugador(actualId),
-                830f, 758f + 68f - 9f, textoEncabezado, 1.14f);
-        izquierdaArriba(textoEstadoFase(), 830f, 758f + 68f - 34f,
+                830f, 758f + 68f - 6f, textoEncabezado, 1.05f);
+        izquierdaArriba(textoEstadoFase(), 830f, 758f + 68f - 30f,
                 textoEncabezado, 1.0f);
+        izquierdaArriba("Tus colores: " + textoMisColores(), 830f, 758f + 68f - 50f,
+                textoEncabezado, 0.85f);
 
         // Dados / info
         ResultadoDados tirada = partida.getUltimaTirada();
@@ -1659,6 +1930,10 @@ public class VistaParchis extends ApplicationAdapter {
         if (partida.isTerminada()) {
             return "Partida terminada";
         }
+        if (!partida.esTurnoPropio()) {
+            return "Esperando turno de "
+                    + DespachadorLocal.etiquetaJugador(partida.getJugadorActualId()) + "...";
+        }
         switch (partida.getFase()) {
             case ESPERANDO_TIRADA:
                 return "Pulsa Tirar dados.";
@@ -1669,6 +1944,21 @@ public class VistaParchis extends ApplicationAdapter {
             default:
                 return "";
         }
+    }
+
+    private String textoMisColores() {
+        List<Integer> colores = partida.getMisColores();
+        if (colores == null || colores.isEmpty()) {
+            return "(ninguno)";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < colores.size(); i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append("J").append(colores.get(i).intValue() + 1);
+        }
+        return sb.toString();
     }
 
     private String textoFichaSeleccionada() {

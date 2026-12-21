@@ -113,6 +113,31 @@ public class DespachadorLocal implements FachadaPartida {
     }
 
     @Override
+    public boolean esTurnoPropio() {
+        return true; // hot-seat local: la sesion controla todos los colores activos
+    }
+
+    @Override
+    public java.util.List<Integer> getMisColores() {
+        return java.util.Arrays.asList(0, 1, 2, 3);
+    }
+
+    @Override
+    public java.util.List<EventoPartida> drenarEventosPendientes() {
+        return java.util.Collections.emptyList();
+    }
+
+    @Override
+    public int getSecuenciaTirada() {
+        return 0;
+    }
+
+    @Override
+    public int getUltimaTiradaJugadorId() {
+        return gestor.getColorActual().ordinal();
+    }
+
+    @Override
     public List<Movimiento> obtenerMovimientosLegales() {
         return gestor.obtenerMovimientosLegales();
     }
