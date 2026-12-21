@@ -233,11 +233,17 @@ public class PruebasFase3 {
                         () -> clienteB.getLobby().ultimosValoresOrden[0] == 4
                                 && clienteB.getLobby().colorEsperandoOrden == 1);
                 clienteA.enviarTiradaOrden(1, 6);
+                esperar("AZUL registro su 6",
+                        () -> clienteB.getLobby() != null
+                                && clienteB.getLobby().ultimosValoresOrden[1] == 6);
                 clienteB.enviarTiradaOrden(2, 6);
                 esperar("empate a 6: re-tiran AZUL y AMARILLO",
                         () -> clienteA.getLobby().ordenEnCurso
                                 && clienteA.getLobby().colorEsperandoOrden == 1);
                 clienteA.enviarTiradaOrden(1, 2);
+                esperar("AZUL registro su 2 en el desempate",
+                        () -> clienteB.getLobby() != null
+                                && clienteB.getLobby().ultimosValoresOrden[1] == 2);
                 clienteB.enviarTiradaOrden(2, 5);
                 esperar("partida iniciada con AMARILLO primero",
                         () -> clienteA.getLobby().iniciado
