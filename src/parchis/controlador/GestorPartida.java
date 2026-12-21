@@ -398,6 +398,23 @@ public class GestorPartida {
                 }
             }
             agregarMovimientosPorSubconjuntos(movimientos, unica, bonuses);
+
+            // Mixtos dados+bonus: todos los dados junto con un subconjunto de
+            // bonus en un solo movimiento (p. ej. tras coronar con otra ficha
+            // queda como unica en juego y puede hacer dado+20 de una vez).
+            if (!dados.isEmpty()) {
+                for (List<PiscinaMovimientos.Entrada> subconjuntoBonus : subconjuntos(bonuses)) {
+                    List<PiscinaMovimientos.Entrada> mixta = new ArrayList<PiscinaMovimientos.Entrada>(dados);
+                    int sumaMixta = suma;
+                    for (PiscinaMovimientos.Entrada entrada : subconjuntoBonus) {
+                        mixta.add(entrada);
+                        sumaMixta += entrada.getValor();
+                    }
+                    if (Reglas.movimientoLegal(tablero, unica, sumaMixta)) {
+                        movimientos.add(new Movimiento(Movimiento.Tipo.MOVER, unica, sumaMixta, mixta));
+                    }
+                }
+            }
         } else {
             // Varias fichas en juego: cualquier subconjunto de la piscina
             // (dados individuales, combinados y/o bonus) puede mover una

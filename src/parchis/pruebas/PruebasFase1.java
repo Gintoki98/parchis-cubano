@@ -416,6 +416,35 @@ public class PruebasFase1 {
             }
         });
 
+        caso("coronacion con bonus: la otra ficha puede combinar dado+20 en una sola sugerencia", new Caso() {
+            public void ejecutar() {
+                GestorPartida g = partida(2, 4);
+                Jugador rojo = g.getJugador(ROJO);
+                Ficha f0 = rojo.getFicha(0);
+                Ficha f1 = rojo.getFicha(1);
+                colocar(g, ROJO, 0, 69); // a 2 pasos de coronar
+                colocar(g, ROJO, 1, 20);
+
+                g.tirarDados();
+                List<Movimiento> ms = g.obtenerMovimientosLegales();
+                g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER, 2));
+                afirmar(f0.estaCoronada(), "f0 corono y dejo el +20 en la piscina");
+                igual(2, g.getPiscina().tamano(), "Quedan el dado 4 y el bonus +20");
+
+                // Ahora f1 es la unica ficha en juego: debe mostrar 4, 20 y el combinado 24.
+                ms = g.obtenerMovimientosLegales();
+                afirmar(hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 4), "Sugerencia del dado suelto 4");
+                afirmar(hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 20), "Sugerencia del bonus suelto 20");
+                Movimiento combinado = buscar(ms, f1, Movimiento.Tipo.MOVER, 24);
+                igual(2, combinado.getEntradas().size(), "El combinado 24 consume dado y bonus a la vez");
+
+                g.ejecutarMovimiento(combinado);
+                igual(44, f1.getProgreso(), "La otra ficha camino los 24 de una vez");
+                afirmar(g.getPiscina().estaVacia(), "Piscina agotada tras el combinado");
+                igual(AZUL, g.getColorActual(), "Turno pasa a AZUL");
+            }
+        });
+
         caso("3 dobles consecutivos: ficha mas adelantada vuelve a casa y pasa turno", new Caso() {
             public void ejecutar() {
                 GestorPartida g = partida(2, 2, 3, 3, 4, 4);
