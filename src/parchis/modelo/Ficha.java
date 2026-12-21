@@ -4,8 +4,8 @@ package parchis.modelo;
  * Ficha de un jugador.
  * <ul>
  *   <li>En CASA: progreso = -1, casilla = null.</li>
- *   <li>EN_TABLERO: progreso entre 0 (casilla de inicio) y 74 (ultima casilla del pasillo).</li>
- *   <li>CORONADA: progreso = 75, casilla = null.</li>
+ *   <li>EN_TABLERO: progreso entre 0 (casilla de inicio) y 70 (ultima casilla del pasillo).</li>
+ *   <li>CORONADA: progreso = 71, casilla = null.</li>
  * </ul>
  * El progreso es la distancia recorrida desde la casilla de inicio, comun a
  * todas las fichas de un mismo color.
@@ -40,7 +40,7 @@ public class Ficha {
         return estado;
     }
 
-    /** Progreso desde la salida: -1 en casa, 0..74 en tablero, 75 coronada. */
+    /** Progreso desde la salida: -1 en casa, 0..70 en tablero, 71 coronada. */
     public int getProgreso() {
         return progreso;
     }

@@ -13,8 +13,14 @@ public final class Reglas {
     public static final int VALOR_SALIDA = 5;
     public static final int CASILLAS_ANILLO = 68;
     public static final int CASILLAS_PASILLO = 7;
-    /** Progreso que representa la zona central (coronacion). */
-    public static final int PROGRESO_CORONA = CASILLAS_ANILLO + CASILLAS_PASILLO; // 75
+    /**
+     * Progreso donde empieza el pasillo propio: la vuelta recorre 64 casillas
+     * de anillo desde la salida hasta la casilla gris previa a la salida
+     * (numeros 1/18/35/52 segun color) y ahi gira al pasillo.
+     */
+    public static final int PROGRESO_ENTRADA_PASILLO = 64;
+    /** Progreso que representa la zona central (coronacion): 64 + 7 = 71. */
+    public static final int PROGRESO_CORONA = PROGRESO_ENTRADA_PASILLO + CASILLAS_PASILLO; // 71
     public static final int PASOS_CAPTURA = 10;
     public static final int PASOS_CORONACION = 20;
     public static final int MAX_DOBLES_CONSECUTIVOS = 3;
@@ -123,15 +129,10 @@ public final class Reglas {
                 return false;
             }
         }
-        // Un puente en la casilla de salida bloquea la entrada al pasillo/meta.
-        if (origen < CASILLAS_ANILLO && destino >= CASILLAS_ANILLO
-                && hayBarrera(tablero.getInicio(color))) {
-            return false;
-        }
         if (destino == PROGRESO_CORONA) {
             return true;
         }
-        if (destino >= CASILLAS_ANILLO) {
+        if (destino >= PROGRESO_ENTRADA_PASILLO) {
             // Pasillo privado del color: sin captura, pero un puente (2+ fichas
             // en la casilla de color) tampoco se puede ocupar.
             return !hayBarrera(tablero.getCasillaPorProgreso(color, destino));
@@ -157,7 +158,7 @@ public final class Reglas {
         ColorJugador color = ficha.getColor();
         int origen = ficha.getProgreso();
         int destino = origen + pasos;
-        if (destino >= CASILLAS_ANILLO) {
+        if (destino >= PROGRESO_ENTRADA_PASILLO) {
             return false;
         }
         // Si hay barrera en el camino, el bloqueo no es por pila blanca.
@@ -196,8 +197,7 @@ public final class Reglas {
                 return true;
             }
         }
-        return origen < CASILLAS_ANILLO && origen + pasos >= CASILLAS_ANILLO
-                && hayBarrera(tablero.getInicio(color));
+        return false;
     }
 
     /**

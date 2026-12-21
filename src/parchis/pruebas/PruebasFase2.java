@@ -280,7 +280,7 @@ public class PruebasFase2 {
             coronarDirecto(d, ROJO, 0);
             coronarDirecto(d, ROJO, 1);
             coronarDirecto(d, ROJO, 2);
-            colocar(d, ROJO, 3, 72); // ultima ficha en el pasillo: dado unico 3 corona exacto
+            colocar(d, ROJO, 3, 68); // ultima ficha en el pasillo: dado unico 3 corona exacto
 
             ResultadoComando r = d.despachar(new AccionTirar(0));
             afirmar(r.isExito(), "Tirar dado unico 3");

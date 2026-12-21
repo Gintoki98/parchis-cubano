@@ -20,9 +20,10 @@ package parchis.modelo;
  *
  * Progreso de una ficha EN_TABLERO (distancia desde su casilla de inicio):
  * <ul>
- *   <li>0..67: anillo, indice (inicio + progreso) mod 68.</li>
- *   <li>68..74: pasillo propio, casilla (progreso - 68).</li>
- *   <li>75: zona central (coronada).</li>
+ *   <li>0..63: anillo, indice (inicio + progreso) mod 68. El progreso 63 es la
+ *       casilla gris previa a la salida (numeros 1/18/35/52): ahi gira al pasillo.</li>
+ *   <li>64..70: pasillo propio, casilla (progreso - 64).</li>
+ *   <li>71: zona central (coronada).</li>
  * </ul>
  */
 public class Tablero {
@@ -114,18 +115,18 @@ public class Tablero {
 
     /**
      * Casilla que ocupa una ficha de {@code color} con el progreso dado.
-     * Acepta progresos 0..74 (en tablero); el 75 es la zona central.
+     * Acepta progresos 0..70 (en tablero); el 71 es la zona central.
      */
     public Casilla getCasillaPorProgreso(ColorJugador color, int progreso) {
         validarColor(color);
         if (progreso < 0 || progreso >= Reglas.PROGRESO_CORONA) {
             throw new IllegalArgumentException("Progreso fuera del tablero: " + progreso);
         }
-        if (progreso < Reglas.CASILLAS_ANILLO) {
+        if (progreso < Reglas.PROGRESO_ENTRADA_PASILLO) {
             int indice = (getInicio(color).getIndice() + progreso) % Reglas.CASILLAS_ANILLO;
             return anillo[indice];
         }
-        return pasillos[color.ordinal()].getCasilla(progreso - Reglas.CASILLAS_ANILLO);
+        return pasillos[color.ordinal()].getCasilla(progreso - Reglas.PROGRESO_ENTRADA_PASILLO);
     }
 
     /** Progreso (0..67) de una ficha de {@code color} que pisa una casilla del anillo. */

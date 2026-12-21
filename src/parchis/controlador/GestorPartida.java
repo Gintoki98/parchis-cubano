@@ -230,7 +230,7 @@ public class GestorPartida {
     private static boolean esUltimaFichaEnPasillo(Jugador jugador) {
         List<Ficha> enTablero = jugador.getFichasEnTablero();
         return enTablero.size() == 1
-                && enTablero.get(0).getProgreso() >= Reglas.CASILLAS_ANILLO
+                && enTablero.get(0).getProgreso() >= Reglas.PROGRESO_ENTRADA_PASILLO
                 && enTablero.get(0).getProgreso() < Reglas.PROGRESO_CORONA;
     }
 

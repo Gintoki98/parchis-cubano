@@ -240,7 +240,7 @@ public class PruebasFase1 {
                 Ficha f0 = rojo.getFicha(0);
                 Ficha f1 = rojo.getFicha(1);
                 colocar(g, ROJO, 0, 10);
-                colocar(g, ROJO, 1, 70); // a 5 pasos de la meta: +10 se pasaria
+                colocar(g, ROJO, 1, 66); // a 5 pasos de la meta: +10 se pasaria
                 colocarEnAnillo(g, AZUL, 0, 18);
 
                 g.tirarDados();
@@ -256,7 +256,7 @@ public class PruebasFase1 {
                 afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 10), "Sin +10 para f0 (inmovilizada)");
                 afirmar(!hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 10), "Sin +10 valido para f1");
                 g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 4));
-                igual(74, f1.getProgreso(), "La otra ficha uso el dado 4");
+                igual(70, f1.getProgreso(), "La otra ficha uso el dado 4");
                 igual(13, f0.getProgreso(), "La capturadora no se movio mas");
                 igual(AZUL, g.getColorActual(), "Turno pasa a AZUL");
             }
@@ -339,7 +339,7 @@ public class PruebasFase1 {
                 Jugador rojo = g.getJugador(ROJO);
                 Ficha f0 = rojo.getFicha(0);
                 Ficha f1 = rojo.getFicha(1);
-                colocar(g, ROJO, 0, 73); // a 2 pasos de la zona central
+                colocar(g, ROJO, 0, 69); // a 2 pasos de la zona central
                 colocar(g, ROJO, 1, 20);
 
                 g.tirarDados();
@@ -350,7 +350,7 @@ public class PruebasFase1 {
                 g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER, 2));
 
                 afirmar(f0.estaCoronada(), "f0 coronada");
-                igual(75, f0.getProgreso(), "Progreso de coronacion = 75");
+                igual(71, f0.getProgreso(), "Progreso de coronacion = 71");
                 afirmar(f0.getCasilla() == null, "Ficha coronada sin casilla");
                 igual(1, g.getTablero().getZonaCentral().contarFichasDe(ROJO), "Zona central con 1 roja");
                 int[] bonus = contarBonuses(g.getPiscina());
@@ -375,7 +375,7 @@ public class PruebasFase1 {
                 GestorPartida g = partida(3, 2);
                 Jugador rojo = g.getJugador(ROJO);
                 Ficha f0 = rojo.getFicha(0);
-                colocar(g, ROJO, 0, 72); // unica ficha en el pasillo: tira un solo dado (3) y corona exacto
+                colocar(g, ROJO, 0, 68); // unica ficha en el pasillo: tira un solo dado (3) y corona exacto
 
                 g.tirarDados();
                 List<Movimiento> ms = g.obtenerMovimientosLegales();
@@ -398,8 +398,8 @@ public class PruebasFase1 {
                 Jugador rojo = g.getJugador(ROJO);
                 Ficha f0 = rojo.getFicha(0);
                 Ficha f1 = rojo.getFicha(1);
-                colocar(g, ROJO, 0, 73);
-                colocar(g, ROJO, 1, 70); // +20 se pasaria de la meta
+                colocar(g, ROJO, 0, 69);
+                colocar(g, ROJO, 1, 66); // +20 se pasaria de la meta
 
                 g.tirarDados();
                 List<Movimiento> ms = g.obtenerMovimientosLegales();
@@ -411,7 +411,7 @@ public class PruebasFase1 {
                 ms = g.obtenerMovimientosLegales();
                 afirmar(!hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 20), "f1 no puede usar +20");
                 g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 3));
-                igual(73, f1.getProgreso(), "f1 avanzo 3");
+                igual(69, f1.getProgreso(), "f1 avanzo 3");
                 igual(AZUL, g.getColorActual(), "Turno pasa a AZUL");
             }
         });
@@ -893,7 +893,7 @@ public class PruebasFase1 {
                 GestorPartida g = partida(3, 3);
                 Jugador rojo = g.getJugador(ROJO);
                 Ficha f0 = rojo.getFicha(0);
-                colocar(g, ROJO, 0, 70); // unica ficha roja, ya en el pasillo
+                colocar(g, ROJO, 0, 66); // unica ficha roja, ya en el pasillo (progreso 66)
 
                 g.tirarDados();
                 afirmar(g.getUltimaTirada().esUnicoDado(), "Tirada de un solo dado en el pasillo");
@@ -907,7 +907,7 @@ public class PruebasFase1 {
                 igual(1, ms.size(), "Solo el movimiento con el dado unico");
                 igual(3, ms.get(0).getValor(), "Avanza exactamente 3");
                 g.ejecutarMovimiento(ms.get(0));
-                igual(73, f0.getProgreso(), "La ficha avanzo dentro del pasillo");
+                igual(69, f0.getProgreso(), "La ficha avanzo dentro del pasillo");
                 afirmar(f0.getCasilla() != null && f0.getCasilla().esPasillo(),
                         "Sigue en el pasillo de su color");
                 igual(AZUL, g.getColorActual(), "Turno pasa a AZUL");
@@ -919,7 +919,7 @@ public class PruebasFase1 {
                 GestorPartida g = partida(6, 6);
                 Jugador rojo = g.getJugador(ROJO);
                 Ficha f0 = rojo.getFicha(0);
-                colocar(g, ROJO, 0, 66); // unica ficha, aun en el anillo
+                colocar(g, ROJO, 0, 62); // unica ficha, aun en el anillo (a 1 de la casilla gris de entrada)
 
                 g.tirarDados();
                 afirmar(!g.getUltimaTirada().esUnicoDado(), "Aun no esta en el pasillo: tirada normal de dos dados");
@@ -930,7 +930,7 @@ public class PruebasFase1 {
                         "Recorte al dado 6 que entra al pasillo");
 
                 g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER_RECORTADO, 6));
-                igual(72, f0.getProgreso(), "La ficha entro al pasillo en vez de seguir dando la vuelta");
+                igual(68, f0.getProgreso(), "La ficha entro al pasillo en vez de seguir dando la vuelta");
                 afirmar(f0.getCasilla() != null && f0.getCasilla().esPasillo()
                         && f0.getCasilla().getColorPropietario() == ROJO,
                         "Queda en el pasillo de su color");
@@ -1134,16 +1134,16 @@ public class PruebasFase1 {
             }
         });
 
-        caso("puente propio en el pasillo y en la salida: tambien impide el paso", new Caso() {
+        caso("puente propio en el pasillo impide ocuparlo y cruzarlo", new Caso() {
             public void ejecutar() {
                 // Puente en el pasillo (celdas de color): la ficha de atras no puede ocuparlo ni cruzarlo.
                 GestorPartida g = partida(4, 5);
                 Jugador rojo = g.getJugador(ROJO);
                 Ficha f2 = rojo.getFicha(2);
-                colocar(g, ROJO, 0, 70);
-                colocar(g, ROJO, 1, 70);
-                colocar(g, ROJO, 2, 66);
-                afirmar(Reglas.hayBarrera(g.getTablero().getCasillaPorProgreso(ROJO, 70)),
+                colocar(g, ROJO, 0, 66);
+                colocar(g, ROJO, 1, 66);
+                colocar(g, ROJO, 2, 62);
+                afirmar(Reglas.hayBarrera(g.getTablero().getCasillaPorProgreso(ROJO, 66)),
                         "Pareja en el pasillo forma barrera");
                 afirmar(Reglas.movimientoLegal(g.getTablero(), f2, 3),
                         "La ficha de atras si puede avanzar hasta antes del puente");
@@ -1163,21 +1163,22 @@ public class PruebasFase1 {
                 afirmar(hayMovimiento(ms, rojo.getFicha(0), Movimiento.Tipo.MOVER, 5),
                         "Las fichas del puente si pueden salir de el");
 
-                // Puente en la casilla de salida: bloquea la entrada al pasillo.
+                // Puente en la casilla de salida: la entrada al pasillo ramifica antes
+                // (en la casilla gris previa), asi que no lo impide.
                 GestorPartida g2 = partida(2, 6);
                 Jugador rojo2 = g2.getJugador(ROJO);
                 Ficha f22 = rojo2.getFicha(2);
                 colocar(g2, ROJO, 0, 0);
                 colocar(g2, ROJO, 1, 0);
-                colocar(g2, ROJO, 2, 66);
+                colocar(g2, ROJO, 2, 62);
                 afirmar(Reglas.hayBarrera(g2.getTablero().getInicio(ROJO)),
                         "Puente propio en la salida");
                 afirmar(Reglas.movimientoLegal(g2.getTablero(), f22, 1),
-                        "Si puede llegar hasta antes de la salida");
-                afirmar(!Reglas.movimientoLegal(g2.getTablero(), f22, 2),
-                        "El puente de la salida impide entrar al pasillo");
-                afirmar(Reglas.bloqueoPorBarrera(g2.getTablero(), f22, 2),
-                        "Bloqueo por barrera detectado en la entrada al pasillo");
+                        "Si puede llegar hasta la casilla gris previa a la salida");
+                afirmar(Reglas.movimientoLegal(g2.getTablero(), f22, 2),
+                        "Entra al pasillo desde la casilla gris, sin pasar por la salida");
+                afirmar(!Reglas.bloqueoPorBarrera(g2.getTablero(), f22, 2),
+                        "Sin bloqueo por barrera en la entrada al pasillo");
             }
         });
 
@@ -1189,7 +1190,7 @@ public class PruebasFase1 {
                 coronarDirecto(g, ROJO, 0);
                 coronarDirecto(g, ROJO, 1);
                 coronarDirecto(g, ROJO, 2);
-                colocar(g, ROJO, 3, 72); // unica ficha en el pasillo: dado unico 3 corona exacto
+                colocar(g, ROJO, 3, 68); // unica ficha en el pasillo: dado unico 3 corona exacto
 
                 g.tirarDados();
                 List<Movimiento> ms = g.obtenerMovimientosLegales();

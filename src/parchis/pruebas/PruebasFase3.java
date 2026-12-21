@@ -162,7 +162,7 @@ public class PruebasFase3 {
                     coronarDirecto(g, ColorJugador.ROJO, 0);
                     coronarDirecto(g, ColorJugador.ROJO, 1);
                     coronarDirecto(g, ColorJugador.ROJO, 2);
-                    poner(g, ColorJugador.ROJO, 3, 72);
+                    poner(g, ColorJugador.ROJO, 3, 68);
                     return g;
                 }
             });

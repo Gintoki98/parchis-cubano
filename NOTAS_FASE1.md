@@ -48,9 +48,11 @@ java -cp build parchis.pruebas.PruebasFase1
   (Fase 2+): anillo de 68 casillas, 4 casas en esquinas, 4 pasillos de color de 7 casillas,
   casillas grises con estrella y zona central. El modelo abstracto ya cubre esas zonas.
 - **Pasillos**: privados y sin captura, pero sus casillas son de color: dos fichas propias
-  forman barrera que tampoco puede cruzar ni ocupar otra ficha propia de atrás. Un puente
-  en la casilla de salida bloquea además la entrada al pasillo/meta. Se permite apilar
-  fichas propias en pasillo si no llegan a puente (2+ en una casilla).
+  forman barrera que tampoco puede cruzar ni ocupar otra ficha propia de atrás. La vuelta
+  ramifica al pasillo en la casilla gris previa a la salida (números 1/18/35/52): desde la
+  salida son 64 pasos de anillo hasta esa casilla y luego 7 de pasillo (corona en el
+  progreso 71). Se permite apilar fichas propias en pasillo si no llegan a puente (2+ en
+  una casilla).
 - **Blancas**: máximo 3 fichas por casilla; con 1 o 2 rivales al aterrizar se capturan todas
   (un bonus +10 por cada ficha capturada). Una pila de 3 no se puede ocupar (ni propia ni
   rival), pero no bloquea el paso.
