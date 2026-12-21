@@ -114,22 +114,27 @@ public final class Reglas {
         if (destino > PROGRESO_CORONA) {
             return false;
         }
-        // Casillas del anillo estrictamente intermedias: ninguna barrera.
+        // Casillas estrictamente intermedias (anillo y pasillo): ninguna barrera,
+        // ni siquiera un puente propio.
         for (int k = 1; k < pasos; k++) {
             int progreso = origen + k;
-            if (progreso < CASILLAS_ANILLO) {
-                Casilla intermedia = tablero.getCasillaPorProgreso(color, progreso);
-                if (hayBarrera(intermedia)) {
-                    return false;
-                }
+            Casilla intermedia = tablero.getCasillaPorProgreso(color, progreso);
+            if (hayBarrera(intermedia)) {
+                return false;
             }
+        }
+        // Un puente en la casilla de salida bloquea la entrada al pasillo/meta.
+        if (origen < CASILLAS_ANILLO && destino >= CASILLAS_ANILLO
+                && hayBarrera(tablero.getInicio(color))) {
+            return false;
         }
         if (destino == PROGRESO_CORONA) {
             return true;
         }
         if (destino >= CASILLAS_ANILLO) {
-            // Pasillo privado del color: sin captura ni barrera.
-            return true;
+            // Pasillo privado del color: sin captura, pero un puente (2+ fichas
+            // en la casilla de color) tampoco se puede ocupar.
+            return !hayBarrera(tablero.getCasillaPorProgreso(color, destino));
         }
         Casilla casillaDestino = tablero.getCasillaPorProgreso(color, destino);
         return puedeAterrizarEnAnillo(casillaDestino, color);
@@ -186,13 +191,13 @@ public final class Reglas {
         ColorJugador color = ficha.getColor();
         int origen = ficha.getProgreso();
         int hasta = Math.min(origen + pasos, PROGRESO_CORONA);
-        for (int progreso = origen + 1; progreso <= hasta; progreso++) {
-            if (progreso < CASILLAS_ANILLO
-                    && hayBarrera(tablero.getCasillaPorProgreso(color, progreso))) {
+        for (int progreso = origen + 1; progreso <= hasta && progreso < PROGRESO_CORONA; progreso++) {
+            if (hayBarrera(tablero.getCasillaPorProgreso(color, progreso))) {
                 return true;
             }
         }
-        return false;
+        return origen < CASILLAS_ANILLO && origen + pasos >= CASILLAS_ANILLO
+                && hayBarrera(tablero.getInicio(color));
     }
 
     /**

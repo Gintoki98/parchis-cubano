@@ -1109,6 +1109,53 @@ public class PruebasFase1 {
             }
         });
 
+        caso("puente propio en el pasillo y en la salida: tambien impide el paso", new Caso() {
+            public void ejecutar() {
+                // Puente en el pasillo (celdas de color): la ficha de atras no puede ocuparlo ni cruzarlo.
+                GestorPartida g = partida(4, 5);
+                Jugador rojo = g.getJugador(ROJO);
+                Ficha f2 = rojo.getFicha(2);
+                colocar(g, ROJO, 0, 70);
+                colocar(g, ROJO, 1, 70);
+                colocar(g, ROJO, 2, 66);
+                afirmar(Reglas.hayBarrera(g.getTablero().getCasillaPorProgreso(ROJO, 70)),
+                        "Pareja en el pasillo forma barrera");
+                afirmar(Reglas.movimientoLegal(g.getTablero(), f2, 3),
+                        "La ficha de atras si puede avanzar hasta antes del puente");
+                afirmar(!Reglas.movimientoLegal(g.getTablero(), f2, 4),
+                        "No puede ocupar la casilla del puente propio");
+                afirmar(!Reglas.movimientoLegal(g.getTablero(), f2, 5),
+                        "No puede cruzar el puente propio del pasillo");
+                afirmar(!Reglas.movimientoLegal(g.getTablero(), f2, 9),
+                        "Ni coronar cruzando el puente propio");
+
+                g.tirarDados();
+                List<Movimiento> ms = g.obtenerMovimientosLegales();
+                afirmar(!hayMovimiento(ms, f2, Movimiento.Tipo.MOVER, 4)
+                        && !hayMovimiento(ms, f2, Movimiento.Tipo.MOVER, 5)
+                        && !hayMovimiento(ms, f2, Movimiento.Tipo.MOVER, 9),
+                        "Sin movimientos legales para la ficha tras el puente");
+                afirmar(hayMovimiento(ms, rojo.getFicha(0), Movimiento.Tipo.MOVER, 5),
+                        "Las fichas del puente si pueden salir de el");
+
+                // Puente en la casilla de salida: bloquea la entrada al pasillo.
+                GestorPartida g2 = partida(2, 6);
+                Jugador rojo2 = g2.getJugador(ROJO);
+                Ficha f22 = rojo2.getFicha(2);
+                colocar(g2, ROJO, 0, 0);
+                colocar(g2, ROJO, 1, 0);
+                colocar(g2, ROJO, 2, 66);
+                afirmar(Reglas.hayBarrera(g2.getTablero().getInicio(ROJO)),
+                        "Puente propio en la salida");
+                afirmar(Reglas.movimientoLegal(g2.getTablero(), f22, 1),
+                        "Si puede llegar hasta antes de la salida");
+                afirmar(!Reglas.movimientoLegal(g2.getTablero(), f22, 2),
+                        "El puente de la salida impide entrar al pasillo");
+                afirmar(Reglas.bloqueoPorBarrera(g2.getTablero(), f22, 2),
+                        "Bloqueo por barrera detectado en la entrada al pasillo");
+            }
+        });
+
         caso("victoria al coronar las 4 fichas", new Caso() {
             public void ejecutar() {
                 final GestorPartida g = partida(1, 2);

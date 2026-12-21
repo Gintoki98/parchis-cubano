@@ -69,9 +69,9 @@ public class Casilla {
         return zona == ZonaCasilla.ANILLO && tipo == TipoCasilla.COLOR_CASA;
     }
 
-    /** Gris o color del anillo: zona donde dos fichas iguales forman barrera. */
+    /** Gris o de color (anillo o pasillo): dos fichas iguales forman barrera. */
     public boolean admiteBarrera() {
-        return zona == ZonaCasilla.ANILLO && tipo != TipoCasilla.BLANCA;
+        return tipo != TipoCasilla.BLANCA;
     }
 
     public void agregarFicha(Ficha ficha) {

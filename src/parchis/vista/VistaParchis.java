@@ -1122,14 +1122,18 @@ public class VistaParchis extends ApplicationAdapter {
             Rectangle r = rectCelda(rc[0], rc[1]);
             dibujarEstrella(r.x + r.width / 2f, r.y + r.height / 2f, 12f, 5.2f);
         }
-        // Destello suave del borde de la casa del jugador al que le toca tirar.
+        // Destello del borde de la casa del jugador al que le toca tirar:
+        // contorno oscuro + magenta pulsante, visible sobre cualquier casa
+        // (en particular sobre la amarilla, donde el dorado se perdia).
         if (!partida.isTerminada() && partida.getFase() == FaseTurno.ESPERANDO_TIRADA) {
-            float pulso = 0.5f + 0.5f * (float) Math.sin(tiempoVista * 4f);
+            float pulso = 0.5f + 0.5f * (float) Math.sin(tiempoVista * 5f);
             Rectangle casa = rectCasa(partida.getJugadorActual().getColor());
-            Gdx.gl.glLineWidth(2.5f + 2f * pulso);
-            formas.setColor(SELECCION.r, SELECCION.g, SELECCION.b, 0.35f + 0.6f * pulso);
+            Gdx.gl.glLineWidth(5f + 3.5f * pulso);
+            formas.setColor(0.05f, 0.05f, 0.10f, 0.50f + 0.50f * pulso);
             formas.rect(casa.x + 3f, casa.y + 3f, casa.width - 6f, casa.height - 6f);
-            formas.rect(casa.x + 10f, casa.y + 10f, casa.width - 20f, casa.height - 20f);
+            Gdx.gl.glLineWidth(3f + 2.5f * pulso);
+            formas.setColor(1f, 0.25f, 0.85f, 0.70f + 0.30f * pulso);
+            formas.rect(casa.x + 8f, casa.y + 8f, casa.width - 16f, casa.height - 16f);
         }
         Gdx.gl.glLineWidth(1f);
         formas.end();
@@ -1316,8 +1320,8 @@ public class VistaParchis extends ApplicationAdapter {
         formas.begin(ShapeRenderer.ShapeType.Filled);
         for (Map.Entry<Casilla, List<Ficha>> entrada : grupos.entrySet()) {
             Casilla casilla = entrada.getKey();
-            if (casilla.esDelAnillo() && Reglas.hayBarrera(casilla)) {
-                int[] rc = celdasAnillo[casilla.getIndice()];
+            if (Reglas.hayBarrera(casilla)) {
+                int[] rc = celdaDeCasilla(casilla);
                 Rectangle r = rectCelda(rc[0], rc[1]);
                 dibujarMarcoBarrera(r);
             }
@@ -1347,8 +1351,8 @@ public class VistaParchis extends ApplicationAdapter {
         formas.setColor(BARRERA);
         for (Map.Entry<Casilla, List<Ficha>> entrada : grupos.entrySet()) {
             Casilla casilla = entrada.getKey();
-            if (casilla.esDelAnillo() && Reglas.hayBarrera(casilla)) {
-                int[] rc = celdasAnillo[casilla.getIndice()];
+            if (Reglas.hayBarrera(casilla)) {
+                int[] rc = celdaDeCasilla(casilla);
                 Rectangle r = rectCelda(rc[0], rc[1]);
                 formas.rect(r.x + 2f, r.y + 2f, r.width - 4f, r.height - 4f);
                 formas.rect(r.x + 6f, r.y + 6f, r.width - 12f, r.height - 12f);
