@@ -55,14 +55,22 @@ java -cp build parchis.pruebas.PruebasFase1
   la tirada). Un 5 natural puede usarse para sacar otra ficha de casa; al hacerlo pasa a
   haber dos fichas en juego y el 5 se consume. Los bonus generados por la ficha única pueden
   usarse en ella misma si el movimiento es legal. Si el combinado falla por exceso de meta
-  o por barrera, no hay recorte (se requiere pase manual si no hay otra acción legal).
-  El recorte solo aplica si el combinado cae en una blanca llena: se usa un dado individual
-  cuyo movimiento sea legal y se descartan los demás dados (los bonus se conservan).
-- **Bonus +10/+20**: obligatorios si existe ficha válida. Con 2+ fichas en juego solo los usa
-  una ficha distinta a la que capturó/coronó; si no hay ficha válida se descartan al generarse.
-  La coronación de la única ficha en juego descarta el +20 (regla 5). Si al coronar había más
-  fichas, el +20 debe usarlo otra ficha si puede. Una cadena de capturas alterna el bonus
-  entre fichas.
+  (conteo exacto), no hay recorte (se requiere pase manual si no hay otra acción legal).
+  El recorte aplica si el combinado está bloqueado por una pila llena en blanca o por una
+  barrera (puente) en el camino: se usa un dado individual cuyo movimiento sea legal y se
+  descartan los demás dados (los bonus se conservan).
+- **Bonus +10/+20 e inmovilidad**: obligatorios si existe ficha válida en algún subconjunto
+  legal. Con 2+ fichas en juego, cualquier subconjunto de la piscina (dados y/o bonus) puede
+  mover una ficha en un solo movimiento (p. ej. 4+10=14), salvo la ficha inmovilizada: la que
+  capturó/coronó no puede volver a moverse en esa tirada (ni con su bonus ni con otros dados).
+  Solo hay una inmovilizada a la vez: si otra ficha captura, la inmovilidad pasa a ella y la
+  anterior se libera. Con una sola ficha en juego no hay inmovilidad (excepción de la regla 4).
+  La coronación de la única ficha en juego descarta el +20 (regla 5). Un bonus sin uso en
+  ningún subconjunto legal se descarta al generarse.
+- **Deshacer**: botón para deshacer los movimientos propios dentro de la tirada actual
+  (snapshot completo antes de cada movimiento: tablero, piscina con ids, inmovilidad, racha
+  y fase). Solo está disponible mientras la tirada sigue resolviéndose; al terminar la
+  tirada el historial se limpia. Comando `AccionDeshacer` (sección 9 ampliada).
 - **Sacar ficha**: solo con 5 natural (un 5 por ficha; con doble 5 hasta 2 fichas). Sale a
   progreso 0. El inicio con barrera (2+ fichas de un mismo color) impide salir; con 1 rival
   cohabita; con 2 rivales distintos captura al más próximo y genera +10.

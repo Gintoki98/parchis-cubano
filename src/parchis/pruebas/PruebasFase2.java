@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
+import parchis.comandos.AccionDeshacer;
 import parchis.comandos.AccionMoverFicha;
 import parchis.comandos.AccionPasarTurno;
 import parchis.comandos.AccionSacarFicha;
@@ -57,8 +58,10 @@ public class PruebasFase2 {
             ComandoAccion[] comandos = {
                     new AccionTirar(0),
                     new AccionMoverFicha(1, 2, 10),
+                    new AccionMoverFicha(1, 2, 14, java.util.Arrays.asList(3, 5)),
                     new AccionPasarTurno(3),
-                    new AccionSacarFicha(2, 3)
+                    new AccionSacarFicha(2, 3),
+                    new parchis.comandos.AccionDeshacer(2)
             };
             for (ComandoAccion original : comandos) {
                 byte[] bytes = SerializadorComandos.aBytes(original);
@@ -151,13 +154,16 @@ public class PruebasFase2 {
             igual(13, d.getJugador(0).getFicha(0).getProgreso(), "Capturadora en 13");
 
             r = d.despachar(new AccionMoverFicha(0, 0, 10));
-            afirmar(!r.isExito(), "La ficha capturadora no puede usar su +10 con otra en juego");
+            afirmar(!r.isExito(), "La ficha capturadora queda inmovilizada: no puede usar su +10");
+            r = d.despachar(new AccionMoverFicha(0, 0, 4));
+            afirmar(!r.isExito(), "La capturadora inmovilizada tampoco puede mover el dado 4");
             r = d.despachar(new AccionMoverFicha(0, 1, 10));
             afirmar(r.isExito(), "La otra ficha usa el +10: " + r.getError());
             igual(30, d.getJugador(0).getFicha(1).getProgreso(), "f1 en 30");
-            r = d.despachar(new AccionMoverFicha(0, 0, 4));
-            afirmar(r.isExito(), "Ficha 0 usa el dado 4: " + r.getError());
-            igual(17, d.getJugador(0).getFicha(0).getProgreso(), "f0 en 17");
+            r = d.despachar(new AccionMoverFicha(0, 1, 4));
+            afirmar(r.isExito(), "La otra ficha usa el dado 4: " + r.getError());
+            igual(34, d.getJugador(0).getFicha(1).getProgreso(), "f1 en 34");
+            igual(13, d.getJugador(0).getFicha(0).getProgreso(), "La capturadora no se movio mas");
             igual(1, d.getJugadorActualId(), "Turno de J2");
         });
 
@@ -229,6 +235,44 @@ public class PruebasFase2 {
             igual(1, d.getJugadorActualId(), "Pasa turno a J2 sin devolver fichas");
             igual(4, d.getTablero().getCasa(ROJO).cantidadFichas(), "Las 4 rojas siguen en casa");
             igual(0, d.getDoblesConsecutivos(), "Racha reiniciada");
+        });
+
+        caso("deshacer y combinado mediante comandos (con ids de piscina)", () -> {
+            DespachadorLocal d = despachador(3, 6);
+            colocar(d, ROJO, 0, 10);
+            colocar(d, ROJO, 1, 20);
+            ResultadoComando r = d.despachar(new AccionTirar(0));
+            afirmar(r.isExito(), "Tirar 3,6: " + r.getError());
+            afirmar(!d.puedeDeshacer(), "Sin historial tras la tirada");
+            r = d.despachar(new AccionDeshacer(1));
+            afirmar(!r.isExito(), "Otro jugador no puede deshacer");
+            r = d.despachar(new AccionDeshacer(0));
+            afirmar(!r.isExito(), "Sin movimientos propios que deshacer aun");
+
+            // Movimiento parcial deshacible (queda el otro dado en la piscina).
+            r = d.despachar(new AccionMoverFicha(0, 0, 3));
+            afirmar(r.isExito(), "Mover ficha 0 con el 3: " + r.getError());
+            igual(13, d.getJugador(0).getFicha(0).getProgreso(), "f0 en 13");
+            afirmar(d.puedeDeshacer(), "El movimiento parcial es deshacible");
+
+            r = d.despachar(new AccionDeshacer(0));
+            afirmar(r.isExito(), "Deshacer el movimiento parcial: " + r.getError());
+            afirmar(contieneEvento(r, EventoPartida.Tipo.DESHACER), "Evento DESHACER");
+            igual(10, d.getJugador(0).getFicha(0).getProgreso(), "f0 vuelve a su origen");
+            igual(2, d.getPiscina().tamano(), "Piscina restaurada");
+            igual(FaseTurno.ESPERANDO_MOVIMIENTO, d.getFase(), "Sigue la tirada");
+
+            // Combinado 9 en una sola ficha, identificando las entradas consumidas.
+            java.util.List<Integer> ids = new java.util.ArrayList<Integer>();
+            for (parchis.modelo.PiscinaMovimientos.Entrada e : d.getPiscina().getEntradas()) {
+                ids.add(Integer.valueOf(e.getId()));
+            }
+            igual(2, ids.size(), "Dos entradas de dados en la piscina");
+            r = d.despachar(new AccionMoverFicha(0, 0, 9, ids));
+            afirmar(r.isExito(), "Combinado 9 con ids: " + r.getError());
+            igual(19, d.getJugador(0).getFicha(0).getProgreso(), "f0 movio el combinado 9");
+            igual(FaseTurno.ESPERANDO_TIRADA, d.getFase(), "Al agotar la piscina termina la resolucion");
+            afirmar(!d.puedeDeshacer(), "Sin deshacer tras terminar la tirada");
         });
 
         caso("coronacion y victoria mediante comandos; partida bloqueada despues", () -> {

@@ -22,6 +22,7 @@ import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 
+import parchis.comandos.AccionDeshacer;
 import parchis.comandos.AccionMoverFicha;
 import parchis.comandos.AccionPasarTurno;
 import parchis.comandos.AccionSacarFicha;
@@ -76,7 +77,8 @@ public class VistaParchis extends ApplicationAdapter {
 
     private static final Rectangle RECT_TIRAR = new Rectangle(815f, 638f, 205f, 40f);
     private static final Rectangle RECT_PASAR = new Rectangle(1040f, 638f, 215f, 40f);
-    private static final Rectangle RECT_EJECUTAR = new Rectangle(815f, 370f, 430f, 40f);
+    private static final Rectangle RECT_INFO = new Rectangle(815f, 370f, 260f, 40f);
+    private static final Rectangle RECT_DESHACER = new Rectangle(1085f, 370f, 170f, 40f);
 
     private static final Rectangle RECT_REINICIAR = new Rectangle(440f, 300f, 190f, 46f);
     private static final Rectangle RECT_SALIR = new Rectangle(650f, 300f, 190f, 46f);
@@ -168,7 +170,13 @@ public class VistaParchis extends ApplicationAdapter {
     private final List<String> mensajes = new ArrayList<String>();
 
     private int fichaSeleccionada = -1;
-    private int entradaSeleccionadaId = -1;
+    private float tiempoVista;
+
+    // Animacion de deslizamiento de fichas (solo presentacion)
+    private final Map<Ficha, AnimacionDeslizamiento> deslizamientos = new HashMap<Ficha, AnimacionDeslizamiento>();
+    private final Map<Ficha, float[]> objetivosVisuales = new HashMap<Ficha, float[]>();
+    private final Map<Ficha, Integer> progresosVisuales = new HashMap<Ficha, Integer>();
+    private static final float VELOCIDAD_DESLIZAMIENTO = 520f; // px/s del mundo
 
     // ------------------------------------------------------------------
     // Tipos auxiliares
@@ -187,6 +195,14 @@ public class VistaParchis extends ApplicationAdapter {
             this.radio = radio;
             this.radioClick = radioClick;
         }
+    }
+
+    private static final class AnimacionDeslizamiento {
+        final List<float[]> camino = new ArrayList<float[]>();
+        int segmento;
+        float x;
+        float y;
+        boolean activa;
     }
 
     private static final class ChipVista {
@@ -271,7 +287,9 @@ public class VistaParchis extends ApplicationAdapter {
         lote.setProjectionMatrix(camara.combined);
 
         procesarEntrada();
+        tiempoVista += Gdx.graphics.getDeltaTime();
         dadosAnimados.actualizar(Gdx.graphics.getDeltaTime());
+        actualizarAnimacionesFichas(Gdx.graphics.getDeltaTime());
 
         actualizarZonasFichas();
         actualizarChips();
@@ -515,15 +533,15 @@ public class VistaParchis extends ApplicationAdapter {
         if (dadosAnimados.estaAnimando()) {
             return;
         }
+        if (hayDeslizamientoActivo()) {
+            return;
+        }
 
         if (Gdx.input.isKeyJustPressed(Input.Keys.SPACE)) {
             intentarTirar();
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.P)) {
             intentarPasar();
-        }
-        if (Gdx.input.isKeyJustPressed(Input.Keys.ENTER)) {
-            intentarEjecutar();
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
             limpiarSeleccion();
@@ -539,16 +557,12 @@ public class VistaParchis extends ApplicationAdapter {
             return;
         }
 
-        if (RECT_TIRAR.contains(p.x, p.y)) {
-            intentarTirar();
+        if (RECT_DESHACER.contains(p.x, p.y)) {
+            intentarDeshacer();
             return;
         }
         if (RECT_PASAR.contains(p.x, p.y)) {
             intentarPasar();
-            return;
-        }
-        if (RECT_EJECUTAR.contains(p.x, p.y)) {
-            intentarEjecutar();
             return;
         }
 
@@ -556,18 +570,17 @@ public class VistaParchis extends ApplicationAdapter {
             return;
         }
 
-        actualizarChips();
-        for (ChipVista chip : chips) {
-            if (chip.rect.contains(p.x, p.y)) {
-                if (entradaSeleccionadaId == chip.entrada.getId()) {
-                    entradaSeleccionadaId = -1;
-                } else {
-                    entradaSeleccionadaId = chip.entrada.getId();
+        // 1) Con una ficha seleccionada, tocar su casilla destino ejecuta el movimiento.
+        if (fichaSeleccionada >= 0) {
+            for (Movimiento m : movimientosDeSeleccionada()) {
+                if (destinoContienePunto(destinoDeMovimiento(m), p.x, p.y)) {
+                    ejecutarMovimiento(m);
+                    return;
                 }
-                return;
             }
         }
 
+        // 2) Tocar una ficha propia con movimientos la selecciona (y muestra solo sus destinos).
         actualizarZonasFichas();
         ColorJugador actual = partida.getJugadorActual().getColor();
         ZonaFicha elegida = null;
@@ -587,13 +600,13 @@ public class VistaParchis extends ApplicationAdapter {
         if (elegida != null) {
             if (fichaSeleccionada == elegida.ficha.getId()) {
                 fichaSeleccionada = -1;
-            } else {
+            } else if (tieneMovimientos(elegida.ficha)) {
                 fichaSeleccionada = elegida.ficha.getId();
             }
             return;
         }
 
-        // Clic en zona de tablero sin ficha: limpia la seleccion de ficha.
+        // Clic en zona de tablero sin ficha ni destino: limpia la seleccion de ficha.
         if (p.x >= TABLERO_X && p.x <= TABLERO_X + TABLERO_LADO
                 && p.y >= TABLERO_Y && p.y <= TABLERO_Y + TABLERO_LADO) {
             fichaSeleccionada = -1;
@@ -626,16 +639,23 @@ public class VistaParchis extends ApplicationAdapter {
         }
     }
 
-    private void intentarEjecutar() {
-        Movimiento movimiento = movimientoSeleccionado();
-        if (movimiento == null) {
-            return;
-        }
+    private void ejecutarMovimiento(Movimiento movimiento) {
         int jugadorId = partida.getJugadorActualId();
         if (movimiento.getTipo() == Movimiento.Tipo.SALIDA) {
-            enviarComando(new AccionSacarFicha(jugadorId, fichaSeleccionada));
+            enviarComando(new AccionSacarFicha(jugadorId, movimiento.getFicha().getId()));
         } else {
-            enviarComando(new AccionMoverFicha(jugadorId, fichaSeleccionada, movimiento.getValor()));
+            java.util.List<Integer> ids = new ArrayList<Integer>();
+            for (PiscinaMovimientos.Entrada entrada : movimiento.getEntradas()) {
+                ids.add(Integer.valueOf(entrada.getId()));
+            }
+            enviarComando(new AccionMoverFicha(jugadorId, movimiento.getFicha().getId(),
+                    movimiento.getValor(), ids));
+        }
+    }
+
+    private void intentarDeshacer() {
+        if (partida.puedeDeshacer() && !partida.isTerminada()) {
+            enviarComando(new AccionDeshacer(partida.getJugadorActualId()));
         }
     }
 
@@ -659,7 +679,6 @@ public class VistaParchis extends ApplicationAdapter {
 
     private void limpiarSeleccion() {
         fichaSeleccionada = -1;
-        entradaSeleccionadaId = -1;
     }
 
     private void agregarMensaje(String mensaje) {
@@ -672,6 +691,9 @@ public class VistaParchis extends ApplicationAdapter {
     private void reiniciarPartida() {
         partida = fabrica.get();
         dadosAnimados.ocultar();
+        deslizamientos.clear();
+        objetivosVisuales.clear();
+        progresosVisuales.clear();
         limpiarSeleccion();
         mensajes.clear();
         agregarMensaje("Nueva partida. Turno de "
@@ -679,43 +701,152 @@ public class VistaParchis extends ApplicationAdapter {
                 + ". Pulsa Tirar dados.");
     }
 
-    private Movimiento movimientoSeleccionado() {
-        if (fichaSeleccionada < 0 || entradaSeleccionadaId < 0) {
-            return null;
-        }
-        if (partida.getFase() != FaseTurno.ESPERANDO_MOVIMIENTO) {
-            return null;
+    /** Movimientos legales de la ficha seleccionada del jugador actual. */
+    private List<Movimiento> movimientosDeSeleccionada() {
+        List<Movimiento> resultado = new ArrayList<Movimiento>();
+        if (fichaSeleccionada < 0 || partida.getFase() != FaseTurno.ESPERANDO_MOVIMIENTO) {
+            return resultado;
         }
         ColorJugador actual = partida.getJugadorActual().getColor();
         for (Movimiento m : partida.obtenerMovimientosLegales()) {
-            if (m.getFicha().getColor() == actual
-                    && m.getFicha().getId() == fichaSeleccionada
-                    && contieneEntrada(m, entradaSeleccionadaId)) {
-                return m;
+            if (m.getFicha().getColor() == actual && m.getFicha().getId() == fichaSeleccionada) {
+                resultado.add(m);
             }
         }
-        return null;
+        return resultado;
     }
 
-    private static boolean contieneEntrada(Movimiento movimiento, int entradaId) {
-        for (PiscinaMovimientos.Entrada e : movimiento.getEntradas()) {
-            if (e.getId() == entradaId) {
+    private boolean tieneMovimientos(Ficha ficha) {
+        for (Movimiento m : partida.obtenerMovimientosLegales()) {
+            if (m.getFicha() == ficha) {
                 return true;
             }
         }
         return false;
     }
 
-    private PiscinaMovimientos.Entrada entradaSeleccionada() {
-        if (entradaSeleccionadaId < 0) {
-            return null;
+    private boolean destinoContienePunto(DestinoVista destino, float px, float py) {
+        if (destino.esCentro) {
+            return px >= xColumna(8) && px <= xColumna(11) && py >= yFila(8) && py <= yFila(11);
         }
-        for (PiscinaMovimientos.Entrada e : partida.getPiscina().getEntradas()) {
-            if (e.getId() == entradaSeleccionadaId) {
-                return e;
+        Rectangle r = rectCelda(destino.col, destino.fila);
+        return r.contains(px, py);
+    }
+
+    private int contarDestinosDistintos(List<Movimiento> movimientos) {
+        java.util.HashSet<String> claves = new java.util.HashSet<String>();
+        for (Movimiento m : movimientos) {
+            DestinoVista d = destinoDeMovimiento(m);
+            claves.add(d.esCentro ? "centro" : d.col + "," + d.fila);
+        }
+        return claves.size();
+    }
+
+    // ------------------------------------------------------------------
+    // Animacion de deslizamiento de fichas (solo presentacion)
+    // ------------------------------------------------------------------
+
+    private boolean hayDeslizamientoActivo() {
+        for (AnimacionDeslizamiento anim : deslizamientos.values()) {
+            if (anim.activa) {
+                return true;
             }
         }
-        return null;
+        return false;
+    }
+
+    private float[] objetivoVisual(Ficha ficha) {
+        if (ficha.estaEnCasa()) {
+            return centroCasa(ficha.getColor(), ficha.getId());
+        }
+        if (ficha.estaCoronada()) {
+            return centroCorona(ficha.getColor(), ficha.getId());
+        }
+        Rectangle r = rectCeldaDeCasilla(ficha.getCasilla());
+        return new float[] { r.x + r.width / 2f, r.y + r.height / 2f };
+    }
+
+    private Rectangle rectCeldaDeCasilla(Casilla casilla) {
+        int[] rc = celdaDeCasilla(casilla);
+        return rectCelda(rc[0], rc[1]);
+    }
+
+    private float[] centroPorProgreso(ColorJugador color, int fichaId, int progreso) {
+        if (progreso >= Reglas.PROGRESO_CORONA) {
+            return centroCorona(color, fichaId);
+        }
+        Casilla casilla = partida.getTablero().getCasillaPorProgreso(color, progreso);
+        Rectangle r = rectCeldaDeCasilla(casilla);
+        return new float[] { r.x + r.width / 2f, r.y + r.height / 2f };
+    }
+
+    private void actualizarAnimacionesFichas(float delta) {
+        float paso = VELOCIDAD_DESLIZAMIENTO * Math.max(delta, 0f);
+        for (ColorJugador color : ColorJugador.values()) {
+            Jugador jugador = partida.getJugador(color.ordinal());
+            for (Ficha ficha : jugador.getFichas()) {
+                float[] objetivo = objetivoVisual(ficha);
+                AnimacionDeslizamiento anim = deslizamientos.get(ficha);
+                float[] previo = objetivosVisuales.get(ficha);
+                Integer progresoPrevio = progresosVisuales.get(ficha);
+                if (previo == null || progresoPrevio == null) {
+                    if (anim == null) {
+                        anim = new AnimacionDeslizamiento();
+                        deslizamientos.put(ficha, anim);
+                    }
+                    anim.x = objetivo[0];
+                    anim.y = objetivo[1];
+                    anim.activa = false;
+                    anim.camino.clear();
+                    anim.segmento = 0;
+                } else if (!anim.activa
+                        && (Math.abs(objetivo[0] - previo[0]) > 0.5f
+                                || Math.abs(objetivo[1] - previo[1]) > 0.5f)) {
+                    anim.camino.clear();
+                    int antes = progresoPrevio.intValue();
+                    int despues = ficha.getProgreso();
+                    boolean avanzaEnTablero = antes >= 0 && antes < Reglas.PROGRESO_CORONA
+                            && despues > antes && despues <= Reglas.PROGRESO_CORONA
+                            && despues - antes <= 25;
+                    if (avanzaEnTablero) {
+                        for (int p = antes + 1; p <= despues; p++) {
+                            anim.camino.add(centroPorProgreso(color, ficha.getId(), p));
+                        }
+                    } else {
+                        anim.camino.add(objetivo);
+                    }
+                    anim.segmento = 0;
+                    anim.activa = !anim.camino.isEmpty();
+                }
+                objetivosVisuales.put(ficha, objetivo);
+                progresosVisuales.put(ficha, Integer.valueOf(ficha.getProgreso()));
+
+                if (anim != null && anim.activa) {
+                    float restante = paso;
+                    while (restante > 0f && anim.segmento < anim.camino.size()) {
+                        float[] destino = anim.camino.get(anim.segmento);
+                        float dx = destino[0] - anim.x;
+                        float dy = destino[1] - anim.y;
+                        float distancia = (float) Math.sqrt(dx * dx + dy * dy);
+                        if (distancia <= restante) {
+                            anim.x = destino[0];
+                            anim.y = destino[1];
+                            anim.segmento++;
+                            restante -= distancia;
+                        } else {
+                            anim.x += dx / distancia * restante;
+                            anim.y += dy / distancia * restante;
+                            restante = 0f;
+                        }
+                    }
+                    if (anim.segmento >= anim.camino.size()) {
+                        anim.activa = false;
+                        anim.x = objetivo[0];
+                        anim.y = objetivo[1];
+                    }
+                }
+            }
+        }
     }
 
     private void actualizarChips() {
@@ -780,10 +911,17 @@ public class VistaParchis extends ApplicationAdapter {
             float cy = r.y + r.height / 2f;
             float[][] posiciones = posicionesPila(lista.size(), esCasillaHorizontal(casilla));
             for (int i = 0; i < lista.size(); i++) {
+                Ficha fichaPila = lista.get(i);
                 float px = cx + posiciones[i][0];
                 float py = cy + posiciones[i][1];
                 float radio = posiciones[i][2];
-                zonas.add(new ZonaFicha(lista.get(i), px, py, radio, Math.max(radio + 5f, 15f)));
+                AnimacionDeslizamiento anim = deslizamientos.get(fichaPila);
+                if (anim != null && anim.activa) {
+                    px = anim.x;
+                    py = anim.y;
+                    radio = fichaPila.estaEnCasa() ? 19f : 13f;
+                }
+                zonas.add(new ZonaFicha(fichaPila, px, py, radio, Math.max(radio + 5f, 15f)));
             }
         }
     }
@@ -984,6 +1122,15 @@ public class VistaParchis extends ApplicationAdapter {
             Rectangle r = rectCelda(rc[0], rc[1]);
             dibujarEstrella(r.x + r.width / 2f, r.y + r.height / 2f, 12f, 5.2f);
         }
+        // Destello suave del borde de la casa del jugador al que le toca tirar.
+        if (!partida.isTerminada() && partida.getFase() == FaseTurno.ESPERANDO_TIRADA) {
+            float pulso = 0.5f + 0.5f * (float) Math.sin(tiempoVista * 4f);
+            Rectangle casa = rectCasa(partida.getJugadorActual().getColor());
+            Gdx.gl.glLineWidth(2.5f + 2f * pulso);
+            formas.setColor(SELECCION.r, SELECCION.g, SELECCION.b, 0.35f + 0.6f * pulso);
+            formas.rect(casa.x + 3f, casa.y + 3f, casa.width - 6f, casa.height - 6f);
+            formas.rect(casa.x + 10f, casa.y + 10f, casa.width - 20f, casa.height - 20f);
+        }
         Gdx.gl.glLineWidth(1f);
         formas.end();
     }
@@ -1012,37 +1159,26 @@ public class VistaParchis extends ApplicationAdapter {
         if (partida.getFase() != FaseTurno.ESPERANDO_MOVIMIENTO || partida.isTerminada()) {
             return;
         }
-        List<Movimiento> legales = partida.obtenerMovimientosLegales();
+        // Solo se muestran destinos tras seleccionar una ficha, y solo los de esa ficha.
+        List<Movimiento> legales = movimientosDeSeleccionada();
         if (legales.isEmpty()) {
             return;
         }
-        boolean haySeleccion = fichaSeleccionada >= 0 || entradaSeleccionadaId >= 0;
 
         formas.begin(ShapeRenderer.ShapeType.Filled);
         for (Movimiento m : legales) {
-            boolean coincideFicha = fichaSeleccionada < 0 || m.getFicha().getId() == fichaSeleccionada;
-            boolean coincideEntrada = entradaSeleccionadaId < 0
-                    || contieneEntrada(m, entradaSeleccionadaId);
-            boolean mostrar = !haySeleccion || coincideFicha || coincideEntrada;
-            if (!mostrar) {
-                continue;
-            }
-            boolean fuerte = haySeleccion && coincideFicha && coincideEntrada;
-            dibujarResaltadoRelleno(m, fuerte);
+            dibujarResaltadoRelleno(m, true);
         }
         formas.end();
 
         formas.begin(ShapeRenderer.ShapeType.Line);
+        java.util.HashSet<String> etiquetasPuestas = new java.util.HashSet<String>();
         for (Movimiento m : legales) {
-            boolean coincideFicha = fichaSeleccionada < 0 || m.getFicha().getId() == fichaSeleccionada;
-            boolean coincideEntrada = entradaSeleccionadaId < 0
-                    || contieneEntrada(m, entradaSeleccionadaId);
-            boolean mostrar = !haySeleccion || coincideFicha || coincideEntrada;
-            if (!mostrar) {
-                continue;
-            }
-            boolean fuerte = haySeleccion && coincideFicha && coincideEntrada;
-            dibujarResaltadoBorde(m, fuerte);
+            DestinoVista d = destinoDeMovimiento(m);
+            String clave = (d.esCentro ? "centro" : d.col + "," + d.fila)
+                    + ":" + (m.getTipo() == Movimiento.Tipo.SALIDA ? "SAL" : String.valueOf(m.getValor()));
+            dibujarResaltadoBorde(m, true, etiquetasPuestas.contains(clave));
+            etiquetasPuestas.add(clave);
         }
         Gdx.gl.glLineWidth(1f);
         formas.end();
@@ -1085,6 +1221,10 @@ public class VistaParchis extends ApplicationAdapter {
     }
 
     private void dibujarResaltadoBorde(Movimiento m, boolean fuerte) {
+        dibujarResaltadoBorde(m, fuerte, false);
+    }
+
+    private void dibujarResaltadoBorde(Movimiento m, boolean fuerte, boolean etiquetaDuplicada) {
         DestinoVista d = destinoDeMovimiento(m);
         Color borde = fuerte ? LEGAL_FUERTE_BORDE : LEGAL_SUAVE_BORDE;
         Gdx.gl.glLineWidth(fuerte ? 3f : 1.8f);
@@ -1094,7 +1234,7 @@ public class VistaParchis extends ApplicationAdapter {
             formas.line(v[0], v[1], v[2], v[3]);
             formas.line(v[2], v[3], v[4], v[5]);
             formas.line(v[4], v[5], v[0], v[1]);
-            if (fuerte) {
+            if (fuerte && !etiquetaDuplicada) {
                 etiquetas.add(new Etiqueta("META " + m.getValor(),
                         v[4], v[5] + 20f, TEXTO_OSCURO, 0.62f));
             }
@@ -1102,7 +1242,7 @@ public class VistaParchis extends ApplicationAdapter {
             Rectangle r = rectCelda(d.col, d.fila);
             float inset = fuerte ? 3f : 5f;
             formas.rect(r.x + inset, r.y + inset, r.width - inset * 2f, r.height - inset * 2f);
-            if (fuerte) {
+            if (fuerte && !etiquetaDuplicada) {
                 String texto = (m.getTipo() == Movimiento.Tipo.SALIDA) ? "SAL" : String.valueOf(m.getValor());
                 etiquetas.add(new Etiqueta(texto, r.x + r.width - 10f, r.y + 10f,
                         new Color(0.04f, 0.20f, 0.08f, 1f), 0.60f));
@@ -1144,9 +1284,6 @@ public class VistaParchis extends ApplicationAdapter {
                 boolean tieneMovimiento = false;
                 for (Movimiento m : legales) {
                     if (m.getFicha() != z.ficha) {
-                        continue;
-                    }
-                    if (entradaSeleccionadaId >= 0 && !contieneEntrada(m, entradaSeleccionadaId)) {
                         continue;
                     }
                     tieneMovimiento = true;
@@ -1191,6 +1328,16 @@ public class VistaParchis extends ApplicationAdapter {
             formas.circle(z.x, z.y, z.radio + 1.8f, 22);
             formas.setColor(COLOR_FICHA[ord]);
             formas.circle(z.x, z.y, z.radio, 22);
+        }
+        // Ficha inmovilizada por su captura/coronacion: velo oscuro encima.
+        Ficha inmovilizada = partida.getFichaInmovilizada();
+        if (inmovilizada != null) {
+            for (ZonaFicha z : zonas) {
+                if (z.ficha == inmovilizada) {
+                    formas.setColor(0f, 0f, 0f, 0.42f);
+                    formas.circle(z.x, z.y, z.radio + 1.8f, 22);
+                }
+            }
         }
         formas.end();
 
@@ -1268,10 +1415,9 @@ public class VistaParchis extends ApplicationAdapter {
         dibujarBotonFondo(RECT_TIRAR, !terminada && partida.getFase() == FaseTurno.ESPERANDO_TIRADA,
                 BOTON_ACTIVO, false);
         dibujarBotonFondo(RECT_PASAR, !terminada && partida.puedePasarTurno(), BOTON_ACTIVO, false);
-        // Chips de piscina
+        // Chips de piscina (solo informativos en el nuevo flujo)
         actualizarChips();
         for (ChipVista chip : chips) {
-            boolean seleccionado = chip.entrada.getId() == entradaSeleccionadaId;
             boolean activo = !terminada && partida.getFase() == FaseTurno.ESPERANDO_MOVIMIENTO;
             Color base;
             if (!activo) {
@@ -1292,14 +1438,10 @@ public class VistaParchis extends ApplicationAdapter {
             }
             formas.setColor(base);
             formas.rect(chip.rect.x, chip.rect.y, chip.rect.width, chip.rect.height);
-            if (seleccionado) {
-                formas.setColor(SELECCION);
-                formas.rect(chip.rect.x, chip.rect.y, 5f, chip.rect.height);
-            }
         }
-        // Boton ejecutar
-        Movimiento seleccionado = movimientoSeleccionado();
-        dibujarBotonFondo(RECT_EJECUTAR, seleccionado != null, BOTON_OK, false);
+        // Aviso de flujo (sin boton ejecutar: se confirma tocando el destino)
+        dibujarBotonFondo(RECT_INFO, false, BOTON_INACTIVO, false);
+        dibujarBotonFondo(RECT_DESHACER, !terminada && partida.puedeDeshacer(), BOTON_ACTIVO, false);
         formas.end();
 
         // Bordes
@@ -1311,8 +1453,8 @@ public class VistaParchis extends ApplicationAdapter {
         formas.rect(825f, 688f, 52f, 52f);
         formas.rect(885f, 688f, 52f, 52f);
         for (ChipVista chip : chips) {
-            formas.setColor(chip.entrada.getId() == entradaSeleccionadaId ? SELECCION : BOTON_BORDE);
-            Gdx.gl.glLineWidth(chip.entrada.getId() == entradaSeleccionadaId ? 2.4f : 1f);
+            formas.setColor(BOTON_BORDE);
+            Gdx.gl.glLineWidth(1f);
             formas.rect(chip.rect.x, chip.rect.y, chip.rect.width, chip.rect.height);
         }
         Gdx.gl.glLineWidth(1f);
@@ -1475,28 +1617,18 @@ public class VistaParchis extends ApplicationAdapter {
         // Seleccion
         izquierdaArriba("Ficha: " + textoFichaSeleccionada(), 815f, 448f,
                 fichaSeleccionada >= 0 ? TEXTO_CLARO : TEXTO_SUAVE, 1.0f);
-        izquierdaArriba("Valor: " + textoEntradaSeleccionada(), 815f, 430f,
-                entradaSeleccionadaId >= 0 ? TEXTO_CLARO : TEXTO_SUAVE, 1.0f);
+        izquierdaArriba("Destinos: " + textoDestinosSeleccionados(), 815f, 430f,
+                fichaSeleccionada >= 0 ? TEXTO_CLARO : TEXTO_SUAVE, 1.0f);
 
-        Movimiento movimiento = movimientoSeleccionado();
-        String textoEjecutar = "Ejecutar movimiento [Enter]";
-        if (movimiento != null) {
-            if (movimiento.getTipo() == Movimiento.Tipo.SALIDA) {
-                textoEjecutar = "Sacar ficha " + fichaSeleccionada + " [Enter]";
-            } else if (movimiento.getTipo() == Movimiento.Tipo.MOVER_RECORTADO) {
-                textoEjecutar = "Ejecutar recorte " + movimiento.getValor() + " [Enter]";
-            } else if (movimiento.getEntradas().size() > 1) {
-                textoEjecutar = "Ejecutar combinado " + movimiento.getValor() + " [Enter]";
-            } else {
-                textoEjecutar = "Ejecutar movimiento " + movimiento.getValor() + " [Enter]";
-            }
-        } else if (fichaSeleccionada >= 0 && entradaSeleccionadaId >= 0
-                && partida.getFase() == FaseTurno.ESPERANDO_MOVIMIENTO) {
-            textoEjecutar = "Sin movimiento legal para esa combinacion";
-        }
-        centroTexto(textoEjecutar, RECT_EJECUTAR.x + RECT_EJECUTAR.width / 2f,
-                RECT_EJECUTAR.y + RECT_EJECUTAR.height / 2f,
-                movimiento != null ? TEXTO_CLARO : TEXTO_SUAVE, 1.0f);
+        String textoEjecutar = fichaSeleccionada < 0
+                ? "Toca una ficha"
+                : "Toca el destino";
+        centroTexto(textoEjecutar, RECT_INFO.x + RECT_INFO.width / 2f,
+                RECT_INFO.y + RECT_INFO.height / 2f,
+                TEXTO_CLARO, 1.0f);
+        centroTexto("Deshacer", RECT_DESHACER.x + RECT_DESHACER.width / 2f,
+                RECT_DESHACER.y + RECT_DESHACER.height / 2f,
+                !partida.isTerminada() && partida.puedeDeshacer() ? TEXTO_CLARO : TEXTO_SUAVE, 1.0f);
 
         // Mensajes (envueltos, ultimas 12 lineas)
         izquierdaArriba("Mensajes", 815f, 352f, TEXTO_CLARO, 1.0f);
@@ -1510,9 +1642,9 @@ public class VistaParchis extends ApplicationAdapter {
         }
 
         // Leyenda / ayuda
-        izquierdaArriba("Clic: ficha + valor de piscina -> Ejecutar.",
+        izquierdaArriba("Clic: ficha y luego su casilla destino.",
                 815f, 112f, TEXTO_SUAVE, 1.0f);
-        izquierdaArriba("Atajos: Espacio tirar, P pasar, Enter ejecutar, Esc.",
+        izquierdaArriba("Atajos: Espacio tirar, P pasar, Esc limpiar.",
                 815f, 94f, TEXTO_SUAVE, 1.0f);
         izquierdaArriba("Borde dorado = barrera; xN = fichas apiladas.",
                 815f, 76f, TEXTO_SUAVE, 1.0f);
@@ -1527,7 +1659,7 @@ public class VistaParchis extends ApplicationAdapter {
             case ESPERANDO_TIRADA:
                 return "Pulsa Tirar dados.";
             case ESPERANDO_MOVIMIENTO:
-                return "Elige ficha y valor de la piscina.";
+                return "Toca una ficha y luego su destino.";
             case ESPERANDO_PASO_MANUAL:
                 return "Sin movimientos legales: pulsa Pasar turno.";
             default:
@@ -1553,12 +1685,11 @@ public class VistaParchis extends ApplicationAdapter {
                 + " ficha " + fichaSeleccionada + " (" + estado + ")";
     }
 
-    private String textoEntradaSeleccionada() {
-        PiscinaMovimientos.Entrada e = entradaSeleccionada();
-        if (e == null) {
+    private String textoDestinosSeleccionados() {
+        if (fichaSeleccionada < 0) {
             return "(ninguno)";
         }
-        return textoEntrada(e) + " [id " + e.getId() + "]";
+        return contarDestinosDistintos(movimientosDeSeleccionada()) + " casilla(s)";
     }
 
     private List<String> envolverMensajes(int maxChars) {

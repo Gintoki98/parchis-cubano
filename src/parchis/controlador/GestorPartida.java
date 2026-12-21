@@ -1,7 +1,9 @@
 package parchis.controlador;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 
@@ -31,6 +33,10 @@ public class GestorPartida {
     private int doblesConsecutivos;
     private boolean tiradaActualEsDoble;
     private Jugador ganador;
+    /** Ficha que capturo/corono en esta resolucion y no puede volver a moverse (null si ninguna). */
+    private Ficha fichaInmovilizada;
+    /** Historial para deshacer movimientos propios dentro de la tirada actual. */
+    private final Deque<EstadoPartida> pilaDeshacer = new ArrayDeque<EstadoPartida>();
 
     public GestorPartida() {
         this(new Dados());
@@ -126,6 +132,25 @@ public class GestorPartida {
         return fase == FaseTurno.ESPERANDO_PASO_MANUAL;
     }
 
+    /** Ficha inmovilizada por su captura/coronacion en esta tirada, o null si ninguna. */
+    public Ficha getFichaInmovilizada() {
+        return fichaInmovilizada;
+    }
+
+    /** True si quedan movimientos propios deshacibles en la tirada actual. */
+    public boolean puedeDeshacer() {
+        return fase == FaseTurno.ESPERANDO_MOVIMIENTO && !pilaDeshacer.isEmpty();
+    }
+
+    /** Deshace el ultimo movimiento propio de la tirada actual, si lo hay. */
+    public boolean deshacerUltimoMovimiento() {
+        if (!puedeDeshacer()) {
+            return false;
+        }
+        restaurarEstadoPartida(pilaDeshacer.pop());
+        return true;
+    }
+
     // ------------------------------------------------------------------
     // Tirada de dados
     // ------------------------------------------------------------------
@@ -165,6 +190,8 @@ public class GestorPartida {
             piscina.limpiar();
             doblesConsecutivos = 0;
             tiradaActualEsDoble = false;
+            fichaInmovilizada = null;
+            pilaDeshacer.clear();
             turnos.avanzar();
             fase = FaseTurno.ESPERANDO_TIRADA;
             return resultado;
@@ -174,6 +201,8 @@ public class GestorPartida {
         piscina.agregarDado(resultado.getDado1());
         piscina.agregarDado(resultado.getDado2());
         tiradaActualEsDoble = resultado.esDoble();
+        fichaInmovilizada = null;
+        pilaDeshacer.clear();
 
         if (calcularMovimientosLegales().isEmpty()) {
             if (resultado.esDoble() && getJugadorActual().getFichasEnTablero().isEmpty()) {
@@ -213,6 +242,7 @@ public class GestorPartida {
             throw new IllegalArgumentException("Movimiento no legal: " + movimiento);
         }
         Jugador jugador = getJugadorActual();
+        pilaDeshacer.push(capturarEstadoPartida());
 
         // Consumir entradas de la piscina.
         if (elegido.getTipo() == Movimiento.Tipo.MOVER_RECORTADO) {
@@ -242,6 +272,8 @@ public class GestorPartida {
 
         if (fase == FaseTurno.TERMINADA) {
             piscina.limpiar();
+            fichaInmovilizada = null;
+            pilaDeshacer.clear();
             return;
         }
 
@@ -278,6 +310,8 @@ public class GestorPartida {
         piscina.limpiar();
         doblesConsecutivos = 0;
         tiradaActualEsDoble = false;
+        fichaInmovilizada = null;
+        pilaDeshacer.clear();
         turnos.avanzar();
         fase = FaseTurno.ESPERANDO_TIRADA;
     }
@@ -327,8 +361,10 @@ public class GestorPartida {
             if (!dados.isEmpty()) {
                 if (Reglas.movimientoLegal(tablero, unica, suma)) {
                     movimientos.add(new Movimiento(Movimiento.Tipo.MOVER, unica, suma, dados));
-                } else if (Reglas.bloqueoPorPilaBlanca(tablero, unica, suma)) {
+                } else if (Reglas.bloqueoPorPilaBlanca(tablero, unica, suma)
+                        || Reglas.bloqueoPorBarrera(tablero, unica, suma)) {
                     // Recorte: se usa el dado individual que quepa y se descarta el resto.
+                    // Aplica por pila llena en blanca o por barrera (puente) en el camino.
                     for (PiscinaMovimientos.Entrada dado : dados) {
                         if (Reglas.movimientoLegal(tablero, unica, dado.getValor())) {
                             movimientos.add(new Movimiento(Movimiento.Tipo.MOVER_RECORTADO, unica,
@@ -338,32 +374,23 @@ public class GestorPartida {
                 }
             }
 
-            // Bonus: con una sola ficha en juego puede usarlos ella misma si son legales.
+            // Bonus: con una sola ficha en juego puede usarlos ella misma
+            // (individuales o combinados entre si), si son legales.
+            List<PiscinaMovimientos.Entrada> bonuses = new ArrayList<PiscinaMovimientos.Entrada>();
             for (PiscinaMovimientos.Entrada entrada : entradas) {
-                if (entrada.esBonus() && Reglas.movimientoLegal(tablero, unica, entrada.getValor())) {
-                    movimientos.add(new Movimiento(Movimiento.Tipo.MOVER, unica, entrada.getValor(),
-                            Collections.singletonList(entrada)));
+                if (entrada.esBonus()) {
+                    bonuses.add(entrada);
                 }
             }
+            agregarMovimientosPorSubconjuntos(movimientos, unica, bonuses);
         } else {
-            // Varias fichas en juego: cada entrada de la piscina es un movimiento individual.
-            for (PiscinaMovimientos.Entrada entrada : entradas) {
-                if (entrada.esDado()) {
-                    for (Ficha ficha : enTablero) {
-                        if (Reglas.movimientoLegal(tablero, ficha, entrada.getValor())) {
-                            movimientos.add(new Movimiento(Movimiento.Tipo.MOVER, ficha, entrada.getValor(),
-                                    Collections.singletonList(entrada)));
-                        }
-                    }
-                } else {
-                    // Bonus: otra ficha distinta a la que capturo/corono.
-                    for (Ficha ficha : enTablero) {
-                        if (puedeUsarBonus(ficha, entrada, enTablero.size())
-                                && Reglas.movimientoLegal(tablero, ficha, entrada.getValor())) {
-                            movimientos.add(new Movimiento(Movimiento.Tipo.MOVER, ficha, entrada.getValor(),
-                                    Collections.singletonList(entrada)));
-                        }
-                    }
+            // Varias fichas en juego: cualquier subconjunto de la piscina
+            // (dados individuales, combinados y/o bonus) puede mover una
+            // ficha en un solo movimiento, salvo la ficha inmovilizada por
+            // su captura/coronacion anterior en esta misma tirada.
+            for (Ficha ficha : enTablero) {
+                if (puedeMoverse(ficha, enTablero)) {
+                    agregarMovimientosPorSubconjuntos(movimientos, ficha, entradas);
                 }
             }
         }
@@ -371,14 +398,54 @@ public class GestorPartida {
     }
 
     /**
-     * Con una sola ficha en juego, esa ficha puede usar sus propios bonus.
-     * Con varias, el bonus solo lo puede usar una ficha distinta a su origen.
+     * Con una sola ficha en juego no hay inmovilidad (excepcion de la regla 4:
+     * si capturo con todos los dados puede usar su +10). Con varias, la ficha
+     * inmovilizada no puede volver a moverse hasta que otra capture y le
+     * transfiera la inmovilidad.
      */
-    private static boolean puedeUsarBonus(Ficha ficha, PiscinaMovimientos.Entrada bonus, int fichasEnTablero) {
-        if (fichasEnTablero == 1) {
-            return true;
+    private boolean puedeMoverse(Ficha ficha, List<Ficha> enTablero) {
+        return enTablero.size() == 1 || ficha != fichaInmovilizada;
+    }
+
+    private void agregarMovimientosPorSubconjuntos(List<Movimiento> destino, Ficha ficha,
+            List<PiscinaMovimientos.Entrada> universo) {
+        for (List<PiscinaMovimientos.Entrada> subconjunto : subconjuntos(universo)) {
+            int suma = 0;
+            for (PiscinaMovimientos.Entrada entrada : subconjunto) {
+                suma += entrada.getValor();
+            }
+            if (Reglas.movimientoLegal(tablero, ficha, suma)) {
+                destino.add(new Movimiento(Movimiento.Tipo.MOVER, ficha, suma, subconjunto));
+            }
         }
-        return ficha != bonus.getOrigen();
+    }
+
+    /** Subconjuntos no vacios, de mayor a menor tamano (defensa ante piscinas grandes). */
+    private static List<List<PiscinaMovimientos.Entrada>> subconjuntos(
+            List<PiscinaMovimientos.Entrada> entradas) {
+        List<List<PiscinaMovimientos.Entrada>> resultado = new ArrayList<List<PiscinaMovimientos.Entrada>>();
+        int n = entradas.size();
+        if (n == 0) {
+            return resultado;
+        }
+        if (n > 12) {
+            for (PiscinaMovimientos.Entrada entrada : entradas) {
+                resultado.add(Collections.singletonList(entrada));
+            }
+            resultado.add(new ArrayList<PiscinaMovimientos.Entrada>(entradas));
+            return resultado;
+        }
+        for (int mascara = 1; mascara < (1 << n); mascara++) {
+            List<PiscinaMovimientos.Entrada> subconjunto = new ArrayList<PiscinaMovimientos.Entrada>();
+            for (int i = 0; i < n; i++) {
+                if ((mascara & (1 << i)) != 0) {
+                    subconjunto.add(entradas.get(i));
+                }
+            }
+            resultado.add(subconjunto);
+        }
+        Collections.sort(resultado, (a, b) -> Integer.compare(b.size(), a.size()));
+        return resultado;
     }
 
     // ------------------------------------------------------------------
@@ -402,6 +469,10 @@ public class GestorPartida {
             Ficha capturada = elegirCapturaEnInicio(jugador.getColor(), rivales);
             capturarFicha(capturada);
             piscina.agregarBonusCaptura(ficha);
+            // Con otra ficha ya en juego, la que sale y captura queda inmovilizada.
+            if (jugador.getFichasEnTablero().size() >= 2) {
+                fichaInmovilizada = ficha;
+            }
         }
     }
 
@@ -421,6 +492,7 @@ public class GestorPartida {
             // +20 solo si no era la unica ficha en juego (si lo era, se descarta).
             if (enJuegoAntes > 1) {
                 piscina.agregarBonusCoronacion(ficha);
+                fichaInmovilizada = ficha;
             }
             if (jugador.haGanado()) {
                 ganador = jugador;
@@ -444,12 +516,18 @@ public class GestorPartida {
                 capturarFicha(rival);
                 piscina.agregarBonusCaptura(ficha);
             }
+            if (!rivales.isEmpty() && enJuegoAntes >= 2) {
+                fichaInmovilizada = ficha;
+            }
         } else if (destino.esInicio()) {
             List<Ficha> rivales = destino.getFichasRivales(jugador.getColor());
             if (rivales.size() >= 2) {
                 Ficha capturada = elegirCapturaEnInicio(jugador.getColor(), rivales);
                 capturarFicha(capturada);
                 piscina.agregarBonusCaptura(ficha);
+                if (enJuegoAntes >= 2) {
+                    fichaInmovilizada = ficha;
+                }
             }
         }
         // GRIS: no capturable.
@@ -487,23 +565,35 @@ public class GestorPartida {
         casa.agregarFicha(victima);
     }
 
-    /** Descarta bonus de la piscina que ninguna ficha valida puede usar. */
+    /** Descarta bonus que ninguna ficha habilitada puede usar en ningun subconjunto legal. */
     private void purgarBonusesSinUso(Jugador jugador) {
         if (piscina.getBonuses().isEmpty()) {
             return;
         }
         List<Ficha> enTablero = jugador.getFichasEnTablero();
+        List<List<PiscinaMovimientos.Entrada>> subconjuntos = subconjuntos(piscina.getEntradas());
         for (PiscinaMovimientos.Entrada bonus : piscina.getBonuses()) {
             boolean usable = false;
-            if (enTablero.size() == 1) {
-                usable = Reglas.movimientoLegal(tablero, enTablero.get(0), bonus.getValor());
-            } else if (enTablero.size() >= 2) {
-                for (Ficha ficha : enTablero) {
-                    if (puedeUsarBonus(ficha, bonus, enTablero.size())
-                            && Reglas.movimientoLegal(tablero, ficha, bonus.getValor())) {
+            for (Ficha ficha : enTablero) {
+                if (!puedeMoverse(ficha, enTablero)) {
+                    continue;
+                }
+                for (List<PiscinaMovimientos.Entrada> subconjunto : subconjuntos) {
+                    boolean contiene = false;
+                    int suma = 0;
+                    for (PiscinaMovimientos.Entrada entrada : subconjunto) {
+                        suma += entrada.getValor();
+                        if (entrada.getId() == bonus.getId()) {
+                            contiene = true;
+                        }
+                    }
+                    if (contiene && Reglas.movimientoLegal(tablero, ficha, suma)) {
                         usable = true;
                         break;
                     }
+                }
+                if (usable) {
+                    break;
                 }
             }
             if (!usable) {
@@ -541,6 +631,100 @@ public class GestorPartida {
         casa.agregarFicha(ficha);
     }
 
+    // ------------------------------------------------------------------
+    // Deshacer: snapshot completo del estado en un momento de la tirada
+    // ------------------------------------------------------------------
+
+    private static final class EstadoPartida {
+        FaseTurno fase;
+        ResultadoDados ultimaTirada;
+        int doblesConsecutivos;
+        boolean tiradaActualEsDoble;
+        Jugador ganador;
+        Ficha fichaInmovilizada;
+        List<PiscinaMovimientos.Entrada> entradasPiscina;
+        final parchis.modelo.EstadoFicha[][] estados =
+                new parchis.modelo.EstadoFicha[Reglas.JUGADORES][Reglas.FICHAS_POR_JUGADOR];
+        final int[][] progresos = new int[Reglas.JUGADORES][Reglas.FICHAS_POR_JUGADOR];
+        final Casilla[][] casillas = new Casilla[Reglas.JUGADORES][Reglas.FICHAS_POR_JUGADOR];
+    }
+
+    private EstadoPartida capturarEstadoPartida() {
+        EstadoPartida estado = new EstadoPartida();
+        estado.fase = fase;
+        estado.ultimaTirada = ultimaTirada;
+        estado.doblesConsecutivos = doblesConsecutivos;
+        estado.tiradaActualEsDoble = tiradaActualEsDoble;
+        estado.ganador = ganador;
+        estado.fichaInmovilizada = fichaInmovilizada;
+        estado.entradasPiscina = piscina.getEntradas();
+        for (ColorJugador color : ColorJugador.values()) {
+            Jugador jugador = jugadoresPorColor[color.ordinal()];
+            for (Ficha ficha : jugador.getFichas()) {
+                estado.estados[color.ordinal()][ficha.getId()] = ficha.getEstado();
+                estado.progresos[color.ordinal()][ficha.getId()] = ficha.getProgreso();
+                estado.casillas[color.ordinal()][ficha.getId()] = ficha.getCasilla();
+            }
+        }
+        return estado;
+    }
+
+    private void restaurarEstadoPartida(EstadoPartida estado) {
+        // Vaciar todos los contenedores.
+        for (int i = 0; i < tablero.getCantidadCasillasAnillo(); i++) {
+            vaciarCasilla(tablero.getCasillaAnillo(i));
+        }
+        for (ColorJugador color : ColorJugador.values()) {
+            for (int i = 0; i < tablero.getPasillo(color).getLongitud(); i++) {
+                vaciarCasilla(tablero.getPasillo(color).getCasilla(i));
+            }
+            Casa casa = tablero.getCasa(color);
+            for (Ficha ficha : new ArrayList<Ficha>(casa.getFichas())) {
+                casa.retirarFicha(ficha);
+            }
+        }
+        for (Ficha ficha : new ArrayList<Ficha>(tablero.getZonaCentral().getFichas())) {
+            tablero.getZonaCentral().retirarFicha(ficha);
+        }
+        // Reubicar cada ficha segun el snapshot.
+        for (ColorJugador color : ColorJugador.values()) {
+            Jugador jugador = jugadoresPorColor[color.ordinal()];
+            for (Ficha ficha : jugador.getFichas()) {
+                parchis.modelo.EstadoFicha estadoFicha = estado.estados[color.ordinal()][ficha.getId()];
+                int progreso = estado.progresos[color.ordinal()][ficha.getId()];
+                Casilla casilla = estado.casillas[color.ordinal()][ficha.getId()];
+                switch (estadoFicha) {
+                    case CASA:
+                        ficha.enviarACasa();
+                        tablero.getCasa(color).agregarFicha(ficha);
+                        break;
+                    case EN_TABLERO:
+                        ficha.colocarEnCasilla(casilla, progreso);
+                        casilla.agregarFicha(ficha);
+                        break;
+                    case CORONADA:
+                    default:
+                        ficha.coronar();
+                        tablero.getZonaCentral().agregarFicha(ficha);
+                        break;
+                }
+            }
+        }
+        piscina.restaurarEntradas(estado.entradasPiscina);
+        fase = estado.fase;
+        ultimaTirada = estado.ultimaTirada;
+        doblesConsecutivos = estado.doblesConsecutivos;
+        tiradaActualEsDoble = estado.tiradaActualEsDoble;
+        ganador = estado.ganador;
+        fichaInmovilizada = estado.fichaInmovilizada;
+    }
+
+    private static void vaciarCasilla(Casilla casilla) {
+        for (Ficha ficha : new ArrayList<Ficha>(casilla.getFichas())) {
+            casilla.retirarFicha(ficha);
+        }
+    }
+
     /**
      * Termina la resolucion de la tirada actual: si fue dobles, el mismo
      * jugador vuelve a tirar; si no, pasa el turno y se reinicia la racha.
@@ -548,6 +732,8 @@ public class GestorPartida {
     private void finalizarResolucion() {
         boolean repetirTirada = tiradaActualEsDoble;
         tiradaActualEsDoble = false;
+        fichaInmovilizada = null;
+        pilaDeshacer.clear();
         fase = FaseTurno.ESPERANDO_TIRADA;
         if (!repetirTirada) {
             doblesConsecutivos = 0;

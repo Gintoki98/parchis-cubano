@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import parchis.comandos.AccionDeshacer;
 import parchis.comandos.AccionMoverFicha;
 import parchis.comandos.AccionPasarTurno;
 import parchis.comandos.AccionSacarFicha;
@@ -102,6 +103,16 @@ public class DespachadorLocal implements FachadaPartida {
     }
 
     @Override
+    public boolean puedeDeshacer() {
+        return gestor.puedeDeshacer();
+    }
+
+    @Override
+    public Ficha getFichaInmovilizada() {
+        return gestor.getFichaInmovilizada();
+    }
+
+    @Override
     public List<Movimiento> obtenerMovimientosLegales() {
         return gestor.obtenerMovimientosLegales();
     }
@@ -139,6 +150,9 @@ public class DespachadorLocal implements FachadaPartida {
         }
         if (comando instanceof AccionPasarTurno) {
             return despacharPasar(jugadorId);
+        }
+        if (comando instanceof AccionDeshacer) {
+            return despacharDeshacer(jugadorId);
         }
         return ResultadoComando.error("Comando no soportado: " + comando.getClass().getSimpleName());
     }
@@ -215,10 +229,12 @@ public class DespachadorLocal implements FachadaPartida {
 
     private ResultadoComando despacharMover(AccionMoverFicha comando) {
         Movimiento elegido = null;
+        boolean conIds = !comando.getEntradaIds().isEmpty();
         for (Movimiento m : gestor.obtenerMovimientosLegales()) {
             if ((m.getTipo() == Movimiento.Tipo.MOVER || m.getTipo() == Movimiento.Tipo.MOVER_RECORTADO)
                     && m.getFicha().getId() == comando.getFichaId()
-                    && m.getValor() == comando.getValorMovimiento()) {
+                    && m.getValor() == comando.getValorMovimiento()
+                    && (!conIds || contieneExactamenteEntradas(m, comando.getEntradaIds()))) {
                 elegido = m;
                 break;
             }
@@ -238,6 +254,31 @@ public class DespachadorLocal implements FachadaPartida {
         if (!agregarVictoria(eventos)) {
             agregarFinDeResolucion(eventos, jugadorId);
         }
+        return ResultadoComando.ok(eventos);
+    }
+
+    private static boolean contieneExactamenteEntradas(Movimiento movimiento, java.util.List<Integer> ids) {
+        if (movimiento.getEntradas().size() != ids.size()) {
+            return false;
+        }
+        java.util.HashSet<Integer> restantes = new java.util.HashSet<Integer>(ids);
+        for (PiscinaMovimientos.Entrada entrada : movimiento.getEntradas()) {
+            if (!restantes.remove(Integer.valueOf(entrada.getId()))) {
+                return false;
+            }
+        }
+        return restantes.isEmpty();
+    }
+
+    private ResultadoComando despacharDeshacer(int jugadorId) {
+        if (!gestor.puedeDeshacer()) {
+            return ResultadoComando.error(
+                    "No hay movimientos propios que deshacer en esta tirada.");
+        }
+        gestor.deshacerUltimoMovimiento();
+        List<EventoPartida> eventos = new ArrayList<EventoPartida>();
+        eventos.add(new EventoPartida(EventoPartida.Tipo.DESHACER, jugadorId, -1,
+                etiquetaJugador(jugadorId) + " deshace su ultimo movimiento."));
         return ResultadoComando.ok(eventos);
     }
 
@@ -302,7 +343,7 @@ public class DespachadorLocal implements FachadaPartida {
         String base = etiquetaJugador(jugadorId) + " mueve la ficha " + movimiento.getFicha().getId()
                 + ": " + movimiento.getValor() + " pasos";
         if (movimiento.getTipo() == Movimiento.Tipo.MOVER_RECORTADO) {
-            return base + " (recorte por pila llena; resto descartado).";
+            return base + " (recorte; resto descartado).";
         }
         if (movimiento.getEntradas().size() > 1) {
             return base + " (dados combinados).";

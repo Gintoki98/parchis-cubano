@@ -171,6 +171,31 @@ public final class Reglas {
     }
 
     /**
+     * Indica si el movimiento de {@code pasos} se bloquea por una barrera
+     * (puente de 2+ fichas de un color en gris/de color) en alguna casilla
+     * del anillo del camino, destino incluido. Con ficha unica permite
+     * recortar al dado individual que quepa antes del puente.
+     */
+    public static boolean bloqueoPorBarrera(Tablero tablero, Ficha ficha, int pasos) {
+        if (tablero == null || ficha == null) {
+            throw new IllegalArgumentException("Tablero y ficha son obligatorios");
+        }
+        if (!ficha.estaEnTablero() || pasos <= 0) {
+            return false;
+        }
+        ColorJugador color = ficha.getColor();
+        int origen = ficha.getProgreso();
+        int hasta = Math.min(origen + pasos, PROGRESO_CORONA);
+        for (int progreso = origen + 1; progreso <= hasta; progreso++) {
+            if (progreso < CASILLAS_ANILLO
+                    && hayBarrera(tablero.getCasillaPorProgreso(color, progreso))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Salida legal con un 5 natural: la ficha debe estar en casa y la casilla
      * de inicio no puede tener una barrera (2+ fichas de un mismo color).
      * La captura especial de inicio se resuelve al ejecutar la salida.

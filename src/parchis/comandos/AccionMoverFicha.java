@@ -4,15 +4,22 @@ import parchis.modelo.Reglas;
 
 /**
  * AccionMoverFicha(jugadorId, fichaId, movimiento): mueve una ficha usando un
- * valor de la piscina (dado individual, combinacion de dados de ficha unica,
- * recorte o bonus +10/+20).
+ * subconjunto de la piscina (dado individual, combinacion de varios valores,
+ * recorte o bonus +10/+20). Opcionalmente lleva los ids de las entradas
+ * consumidas para desambiguar combinaciones con el mismo total.
  */
 public final class AccionMoverFicha implements ComandoAccion {
     private final int jugadorId;
     private final int fichaId;
     private final int valorMovimiento;
+    private final java.util.List<Integer> entradaIds;
 
     public AccionMoverFicha(int jugadorId, int fichaId, int valorMovimiento) {
+        this(jugadorId, fichaId, valorMovimiento, null);
+    }
+
+    public AccionMoverFicha(int jugadorId, int fichaId, int valorMovimiento,
+            java.util.List<Integer> entradaIds) {
         AccionTirar.validarJugador(jugadorId);
         if (fichaId < 0 || fichaId >= Reglas.FICHAS_POR_JUGADOR) {
             throw new IllegalArgumentException("fichaId fuera de rango 0..3: " + fichaId);
@@ -23,6 +30,9 @@ public final class AccionMoverFicha implements ComandoAccion {
         this.jugadorId = jugadorId;
         this.fichaId = fichaId;
         this.valorMovimiento = valorMovimiento;
+        this.entradaIds = entradaIds == null
+                ? java.util.Collections.<Integer>emptyList()
+                : java.util.Collections.unmodifiableList(new java.util.ArrayList<Integer>(entradaIds));
     }
 
     @Override
@@ -39,6 +49,11 @@ public final class AccionMoverFicha implements ComandoAccion {
         return valorMovimiento;
     }
 
+    /** Ids de entradas de la piscina a consumir; vacia si no se especifican. */
+    public java.util.List<Integer> getEntradaIds() {
+        return entradaIds;
+    }
+
     @Override
     public boolean equals(Object otro) {
         if (this == otro) {
@@ -49,7 +64,7 @@ public final class AccionMoverFicha implements ComandoAccion {
         }
         AccionMoverFicha c = (AccionMoverFicha) otro;
         return jugadorId == c.jugadorId && fichaId == c.fichaId
-                && valorMovimiento == c.valorMovimiento;
+                && valorMovimiento == c.valorMovimiento && entradaIds.equals(c.entradaIds);
     }
 
     @Override
@@ -57,12 +72,14 @@ public final class AccionMoverFicha implements ComandoAccion {
         int r = jugadorId;
         r = 31 * r + fichaId;
         r = 31 * r + valorMovimiento;
+        r = 31 * r + entradaIds.hashCode();
         return r;
     }
 
     @Override
     public String toString() {
         return "AccionMoverFicha(jugadorId=" + jugadorId + ", fichaId=" + fichaId
-                + ", movimiento=" + valorMovimiento + ")";
+                + ", movimiento=" + valorMovimiento
+                + (entradaIds.isEmpty() ? "" : ", entradas=" + entradaIds) + ")";
     }
 }

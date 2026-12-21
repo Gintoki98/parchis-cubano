@@ -178,6 +178,22 @@ public class PiscinaMovimientos {
         entradas.clear();
     }
 
+    /** Restaura una lista de entradas previa (deshacer), conservando sus ids. */
+    public void restaurarEntradas(List<Entrada> nuevas) {
+        if (nuevas == null) {
+            throw new IllegalArgumentException("Las entradas a restaurar son obligatorias");
+        }
+        entradas.clear();
+        int maxId = 0;
+        for (Entrada entrada : nuevas) {
+            entradas.add(entrada);
+            if (entrada.getId() > maxId) {
+                maxId = entrada.getId();
+            }
+        }
+        siguienteId = maxId + 1;
+    }
+
     public boolean estaVacia() {
         return entradas.isEmpty();
     }

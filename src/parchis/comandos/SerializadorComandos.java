@@ -18,6 +18,7 @@ public final class SerializadorComandos {
     private static final byte TIPO_MOVER = 2;
     private static final byte TIPO_PASAR = 3;
     private static final byte TIPO_SACAR = 4;
+    private static final byte TIPO_DESHACER = 5;
 
     private SerializadorComandos() {
     }
@@ -35,6 +36,13 @@ public final class SerializadorComandos {
             salida.writeInt(mover.getJugadorId());
             salida.writeInt(mover.getFichaId());
             salida.writeInt(mover.getValorMovimiento());
+            salida.writeInt(mover.getEntradaIds().size());
+            for (Integer id : mover.getEntradaIds()) {
+                salida.writeInt(id.intValue());
+            }
+        } else if (comando instanceof AccionDeshacer) {
+            salida.writeByte(TIPO_DESHACER);
+            salida.writeInt(comando.getJugadorId());
         } else if (comando instanceof AccionPasarTurno) {
             salida.writeByte(TIPO_PASAR);
             salida.writeInt(comando.getJugadorId());
@@ -56,12 +64,23 @@ public final class SerializadorComandos {
         switch (tipo) {
             case TIPO_TIRAR:
                 return new AccionTirar(entrada.readInt());
-            case TIPO_MOVER:
-                return new AccionMoverFicha(entrada.readInt(), entrada.readInt(), entrada.readInt());
+            case TIPO_MOVER: {
+                int jugadorId = entrada.readInt();
+                int fichaId = entrada.readInt();
+                int valor = entrada.readInt();
+                int cantidadIds = entrada.readInt();
+                java.util.List<Integer> ids = new java.util.ArrayList<Integer>();
+                for (int i = 0; i < cantidadIds; i++) {
+                    ids.add(Integer.valueOf(entrada.readInt()));
+                }
+                return new AccionMoverFicha(jugadorId, fichaId, valor, ids);
+            }
             case TIPO_PASAR:
                 return new AccionPasarTurno(entrada.readInt());
             case TIPO_SACAR:
                 return new AccionSacarFicha(entrada.readInt(), entrada.readInt());
+            case TIPO_DESHACER:
+                return new AccionDeshacer(entrada.readInt());
             default:
                 throw new IOException("Tipo de comando desconocido: " + tipo);
         }

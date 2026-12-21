@@ -81,6 +81,16 @@ java -cp "build:libs/*" parchis.app.LauncherLwjgl3
 - `NOTAS_FASE2.md`: decisiones y nota de los cambios gráficos.
 - Estructura completa vista en `src/parchis/vista/VistaParchis.java`, `src/parchis/controlador/DespachadorLocal.java`, etc.
 
+## Correcciones de flujo: combinados, inmovilidad y deshacer
+- Combinados con varias fichas fuera: al tocar una ficha se muestran todos sus destinos
+  legales (dados individuales, bonus y cualquier suma combinada, p. ej. 4+10=14). Tocar el
+  destino ejecuta el movimiento; los chips de piscina quedan solo informativos.
+- Inmovilidad: la ficha que captura (o corona habiendo más fichas en juego) queda con velo
+  oscuro y no puede moverse en esa tirada; si otra ficha captura, se libera y la inmovilidad
+  pasa a la nueva capturadora (`GestorPartida.getFichaInmovilizada()`).
+- Botón «Deshacer» en el panel: habilitado solo en mitad de la tirada con movimientos propios
+  ya ejecutados; restaura el snapshot anterior (las fichas se deslizan de vuelta).
+
 ## Pendientes Fase 3 (LAN/Wi-Fi)
 - Servidor TCP host autoritativo y cliente `FachadaPartida` remoto.
 - Framing/versionado y serialización de comandos, eventos y snapshot de estado.

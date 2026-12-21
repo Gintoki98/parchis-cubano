@@ -2,6 +2,7 @@ package parchis.controlador;
 
 import java.util.List;
 
+import parchis.modelo.Ficha;
 import parchis.modelo.Jugador;
 import parchis.modelo.PiscinaMovimientos;
 import parchis.modelo.Tablero;
@@ -36,6 +37,10 @@ public interface FachadaPartida extends DespachadorComandos {
     int getDoblesConsecutivos();
 
     boolean puedePasarTurno();
+
+    boolean puedeDeshacer();
+
+    Ficha getFichaInmovilizada();
 
     List<Movimiento> obtenerMovimientosLegales();
 }

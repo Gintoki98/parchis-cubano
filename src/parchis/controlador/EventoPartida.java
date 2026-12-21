@@ -11,6 +11,7 @@ public final class EventoPartida {
         SIN_MOVIMIENTOS,
         SALIDA,
         MOVIMIENTO,
+        DESHACER,
         CAPTURA,
         CORONACION,
         TERCER_DOBLE,

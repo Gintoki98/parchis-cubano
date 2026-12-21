@@ -164,8 +164,10 @@ public class PruebasFase1 {
                 afirmar(hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 6), "Ficha 0 puede mover 6");
                 afirmar(hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 3), "Ficha 1 puede mover 3");
                 afirmar(hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 6), "Ficha 1 puede mover 6");
-                afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 9),
-                        "Con varias fichas no hay movimiento combinado 9");
+                afirmar(hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 9),
+                        "Con varias fichas tambien puede combinarse 3+6=9 en una sola ficha");
+                afirmar(hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 9),
+                        "La otra ficha tambien puede mover el combinado 9");
 
                 g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER, 3));
                 igual(8, f0.getProgreso(), "Ficha 0 movio 3");
@@ -211,14 +213,20 @@ public class PruebasFase1 {
                 afirmar(hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 10),
                         "La otra ficha puede usar los +10");
                 afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 10),
-                        "La ficha que capturo NO puede usar su +10 habiendo otra ficha en juego");
-                afirmar(hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 4), "El dado 4 sigue disponible");
+                        "La ficha que capturo queda inmovilizada: no puede usar su +10");
+                afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 4),
+                        "La ficha que capturo tampoco puede mover el dado 4 restante");
+                afirmar(hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 4),
+                        "La otra ficha puede usar el dado 4");
+                afirmar(hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 14),
+                        "La otra ficha puede combinar 4+10=14 en un solo movimiento");
 
                 g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 10));
                 igual(30, f1.getProgreso(), "La otra ficha uso los +10");
                 ms = g.obtenerMovimientosLegales();
-                g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER, 4));
-                igual(17, f0.getProgreso(), "Ficha 0 uso el dado 4");
+                g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 4));
+                igual(34, f1.getProgreso(), "La otra ficha uso el dado 4");
+                igual(13, f0.getProgreso(), "La capturadora no se movio mas");
                 igual(AZUL, g.getColorActual(), "Turno pasa a AZUL");
                 afirmar(g.getPiscina().estaVacia(), "Piscina vacia");
             }
@@ -245,10 +253,11 @@ public class PruebasFase1 {
                 igual(1, g.getPiscina().tamano(), "Solo queda una entrada en la piscina");
                 igual(4, (int) g.getPiscina().getValores().get(0), "La entrada restante es el dado 4");
                 ms = g.obtenerMovimientosLegales();
-                afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 10), "Sin +10 para f0");
+                afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 10), "Sin +10 para f0 (inmovilizada)");
                 afirmar(!hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 10), "Sin +10 valido para f1");
-                g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER, 4));
-                igual(17, f0.getProgreso(), "Ficha 0 uso el dado 4");
+                g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 4));
+                igual(74, f1.getProgreso(), "La otra ficha uso el dado 4");
+                igual(13, f0.getProgreso(), "La capturadora no se movio mas");
                 igual(AZUL, g.getColorActual(), "Turno pasa a AZUL");
             }
         });
@@ -580,7 +589,9 @@ public class PruebasFase1 {
 
                 ms = g.obtenerMovimientosLegales();
                 afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 10),
-                        "f0 no puede usar sus propios +10 (hay otra ficha en juego)");
+                        "f0 quedo inmovilizada tras capturar (hay otra ficha en juego)");
+                afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 5),
+                        "La capturadora tampoco puede mover el dado 5 restante");
                 afirmar(hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 10),
                         "f1 puede usar los +10");
                 g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 10));
@@ -589,8 +600,9 @@ public class PruebasFase1 {
                 g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 10));
                 igual(60, f1.getProgreso(), "f1 uso el segundo +10");
                 ms = g.obtenerMovimientosLegales();
-                g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER, 5));
-                igual(8, f0.getProgreso(), "f0 uso el dado 5");
+                g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 5));
+                igual(65, f1.getProgreso(), "La otra ficha uso el dado 5");
+                igual(3, f0.getProgreso(), "La capturadora no se movio mas");
                 igual(AZUL, g.getColorActual(), "Turno pasa a AZUL");
             }
         });
@@ -970,6 +982,130 @@ public class PruebasFase1 {
                 g.pasarTurno();
                 igual(AZUL, g.getColorActual(), "Pasa el turno a AZUL");
                 igual(FaseTurno.ESPERANDO_TIRADA, g.getFase(), "AZUL debe tirar");
+            }
+        });
+
+        caso("inmovilidad transferible y combinado con varias fichas fuera", new Caso() {
+            public void ejecutar() {
+                GestorPartida g = partida(2, 4);
+                Jugador rojo = g.getJugador(ROJO);
+                Jugador azul = g.getJugador(AZUL);
+                Ficha f0 = rojo.getFicha(0);
+                Ficha f1 = rojo.getFicha(1);
+                Ficha f2 = rojo.getFicha(2);
+                colocar(g, ROJO, 0, 11);
+                colocar(g, ROJO, 1, 20);
+                colocar(g, ROJO, 2, 40);
+                colocarEnAnillo(g, AZUL, 0, 18); // progreso rojo 13: destino de f0+2
+                colocarEnAnillo(g, AZUL, 1, 35); // progreso rojo 30: destino de f1+10
+
+                g.tirarDados();
+                List<Movimiento> ms = g.obtenerMovimientosLegales();
+                afirmar(hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 6),
+                        "Combinado 2+4=6 ofrecido con varias fichas fuera");
+
+                g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER, 2));
+                igual(f0, g.getFichaInmovilizada(), "La capturadora (f0) queda inmovilizada");
+                ms = g.obtenerMovimientosLegales();
+                afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 4),
+                        "f0 inmovilizada no puede mover el dado 4");
+                afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 10),
+                        "f0 inmovilizada no puede usar el +10");
+                afirmar(hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 14),
+                        "Otra ficha puede combinar 4+10=14");
+                afirmar(hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 10),
+                        "Otra ficha puede usar el +10 suelto");
+
+                g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 10));
+                afirmar(azul.getFicha(1).estaEnCasa(), "Segunda captura de f1");
+                igual(f1, g.getFichaInmovilizada(),
+                        "La inmovilidad pasa a la nueva capturadora (f1) y f0 se libera");
+                ms = g.obtenerMovimientosLegales();
+                afirmar(hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 4),
+                        "f0, ya liberada, puede mover el dado 4 restante");
+                afirmar(!hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 4),
+                        "f1, ahora inmovilizada, no puede mover el dado 4");
+
+                g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER, 4));
+                igual(17, f0.getProgreso(), "f0 uso el dado 4 tras liberarse");
+                ms = g.obtenerMovimientosLegales();
+                g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER, 10));
+                igual(27, f0.getProgreso(), "f0 uso tambien el nuevo +10");
+                igual(AZUL, g.getColorActual(), "Turno pasa a AZUL");
+                afirmar(g.getFichaInmovilizada() == null, "Inmovilidad reiniciada al pasar turno");
+            }
+        });
+
+        caso("deshacer: restaura captura, piscina e inmovilidad paso a paso", new Caso() {
+            public void ejecutar() {
+                GestorPartida g = partida(3, 4);
+                Jugador rojo = g.getJugador(ROJO);
+                Jugador azul = g.getJugador(AZUL);
+                Ficha f0 = rojo.getFicha(0);
+                Ficha f1 = rojo.getFicha(1);
+                colocar(g, ROJO, 0, 10);
+                colocar(g, ROJO, 1, 20);
+                colocarEnAnillo(g, AZUL, 0, 18);
+
+                afirmar(!g.puedeDeshacer(), "Sin historial antes de tirar");
+                afirmar(!g.deshacerUltimoMovimiento(), "Deshacer sin historial devuelve false");
+
+                g.tirarDados();
+                List<Movimiento> ms = g.obtenerMovimientosLegales();
+                g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER, 3));
+                afirmar(azul.getFicha(0).estaEnCasa(), "Captura antes de deshacer");
+                igual(f0, g.getFichaInmovilizada(), "f0 inmovilizada tras capturar");
+                afirmar(g.puedeDeshacer(), "Hay un movimiento deshacible");
+
+                afirmar(g.deshacerUltimoMovimiento(), "Deshacer la captura");
+                igual(EstadoFicha.EN_TABLERO, azul.getFicha(0).getEstado(), "La victima vuelve al tablero");
+                igual(10, f0.getProgreso(), "f0 vuelve a su origen");
+                afirmar(g.getFichaInmovilizada() == null, "Inmovilidad revertida");
+                igual(2, g.getPiscina().tamano(), "Piscina restaurada con los dos dados");
+                afirmar(contieneValor(g.getPiscina(), 3)
+                        && contieneValor(g.getPiscina(), 4), "Valores 3 y 4 restaurados");
+                igual(FaseTurno.ESPERANDO_MOVIMIENTO, g.getFase(), "Sigue la misma tirada");
+                afirmar(!g.puedeDeshacer(), "Historial agotado tras deshacer el unico movimiento");
+
+                ms = g.obtenerMovimientosLegales();
+                g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 4));
+                igual(24, f1.getProgreso(), "f1 movio 4 tras deshacer");
+                afirmar(g.puedeDeshacer(), "Nuevo movimiento deshacible");
+                afirmar(g.deshacerUltimoMovimiento(), "Deshacer el movimiento de f1");
+                igual(20, f1.getProgreso(), "f1 vuelve a su origen");
+                igual(2, g.getPiscina().tamano(), "Piscina restaurada de nuevo");
+            }
+        });
+
+        caso("ficha unica tras un puente: recorte al dado que quepa antes de la barrera", new Caso() {
+            public void ejecutar() {
+                GestorPartida g = partida(6, 1);
+                Jugador rojo = g.getJugador(ROJO);
+                Ficha f0 = rojo.getFicha(0);
+                colocar(g, ROJO, 0, 2); // unica ficha roja, a 5 pasos de la barrera (progreso 7)
+                colocarEnAnillo(g, AZUL, 0, 12); // puente azul en gris (anillo 12)
+                colocarEnAnillo(g, AZUL, 1, 12);
+                afirmar(Reglas.hayBarrera(g.getTablero().getCasillaAnillo(12)),
+                        "Puente azul en la gris del anillo 12");
+                afirmar(Reglas.bloqueoPorBarrera(g.getTablero(), f0, 7),
+                        "El combinado 7 esta bloqueado por la barrera");
+                afirmar(!Reglas.movimientoLegal(g.getTablero(), f0, 7), "Combinado ilegal");
+                afirmar(!Reglas.movimientoLegal(g.getTablero(), f0, 6), "El 6 cruza el puente: ilegal");
+                afirmar(Reglas.movimientoLegal(g.getTablero(), f0, 1), "El 1 si cabe antes del puente");
+
+                g.tirarDados();
+                igual(FaseTurno.ESPERANDO_MOVIMIENTO, g.getFase(),
+                        "No se fuerza el pase manual: hay recorte legal");
+                List<Movimiento> ms = g.obtenerMovimientosLegales();
+                igual(1, ms.size(), "Solo el recorte con el dado 1");
+                igual(Movimiento.Tipo.MOVER_RECORTADO, ms.get(0).getTipo(), "Movimiento de recorte");
+                igual(1, ms.get(0).getValor(), "Usa el dado individual 1");
+
+                g.ejecutarMovimiento(ms.get(0));
+                igual(3, f0.getProgreso(), "La ficha avanzo el paso que cabe");
+                afirmar(g.getPiscina().estaVacia(), "El dado 6 restante se descarta");
+                igual(2, g.getTablero().getCasillaAnillo(12).cantidadFichas(), "El puente queda intacto");
+                igual(AZUL, g.getColorActual(), "Turno pasa a AZUL");
             }
         });
 
