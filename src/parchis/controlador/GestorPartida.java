@@ -171,7 +171,8 @@ public class GestorPartida {
         if (fase != FaseTurno.ESPERANDO_TIRADA) {
             throw new IllegalStateException("No se pueden tirar los dados en la fase " + fase);
         }
-        ResultadoDados resultado = dados.tirar();
+        ResultadoDados resultado = esUltimaFichaEnPasillo(getJugadorActual())
+                ? dados.tirarUnico() : dados.tirar();
         ultimaTirada = resultado;
         if (resultado.esDoble()) {
             doblesConsecutivos++;
@@ -199,7 +200,9 @@ public class GestorPartida {
 
         piscina.limpiar();
         piscina.agregarDado(resultado.getDado1());
-        piscina.agregarDado(resultado.getDado2());
+        if (resultado.getDado2() > 0) {
+            piscina.agregarDado(resultado.getDado2());
+        }
         tiradaActualEsDoble = resultado.esDoble();
         fichaInmovilizada = null;
         pilaDeshacer.clear();
@@ -217,6 +220,18 @@ public class GestorPartida {
             fase = FaseTurno.ESPERANDO_MOVIMIENTO;
         }
         return resultado;
+    }
+
+    /**
+     * Ultima ficha en juego dentro del pasillo final: solo tira un dado.
+     * (Conteo exacto para coronar: con dos dados combinados casi siempre
+     * se pasaria de la meta y la ficha seguiria dando vueltas.)
+     */
+    private static boolean esUltimaFichaEnPasillo(Jugador jugador) {
+        List<Ficha> enTablero = jugador.getFichasEnTablero();
+        return enTablero.size() == 1
+                && enTablero.get(0).getProgreso() >= Reglas.CASILLAS_ANILLO
+                && enTablero.get(0).getProgreso() < Reglas.PROGRESO_CORONA;
     }
 
     // ------------------------------------------------------------------
@@ -361,10 +376,10 @@ public class GestorPartida {
             if (!dados.isEmpty()) {
                 if (Reglas.movimientoLegal(tablero, unica, suma)) {
                     movimientos.add(new Movimiento(Movimiento.Tipo.MOVER, unica, suma, dados));
-                } else if (Reglas.bloqueoPorPilaBlanca(tablero, unica, suma)
-                        || Reglas.bloqueoPorBarrera(tablero, unica, suma)) {
-                    // Recorte: se usa el dado individual que quepa y se descarta el resto.
-                    // Aplica por pila llena en blanca o por barrera (puente) en el camino.
+                } else {
+                    // Recorte: si el combinado no cabe (barrera, pila llena o
+                    // exceso sobre la meta), se usa un dado individual que
+                    // quepa y se descarta el resto.
                     for (PiscinaMovimientos.Entrada dado : dados) {
                         if (Reglas.movimientoLegal(tablero, unica, dado.getValor())) {
                             movimientos.add(new Movimiento(Movimiento.Tipo.MOVER_RECORTADO, unica,

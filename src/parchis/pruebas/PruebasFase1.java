@@ -372,15 +372,15 @@ public class PruebasFase1 {
 
         caso("coronacion con unica ficha: los +20 se descartan", new Caso() {
             public void ejecutar() {
-                GestorPartida g = partida(1, 2);
+                GestorPartida g = partida(3, 2);
                 Jugador rojo = g.getJugador(ROJO);
                 Ficha f0 = rojo.getFicha(0);
-                colocar(g, ROJO, 0, 72); // unica ficha roja en tablero; 1+2 = 3 pasos
+                colocar(g, ROJO, 0, 72); // unica ficha en el pasillo: tira un solo dado (3) y corona exacto
 
                 g.tirarDados();
                 List<Movimiento> ms = g.obtenerMovimientosLegales();
-                igual(1, ms.size(), "Solo movimiento combinado 1+2=3");
-                igual(3, ms.get(0).getValor(), "Valor combinado 3");
+                igual(1, ms.size(), "Solo el movimiento con el dado unico");
+                igual(3, ms.get(0).getValor(), "Valor 3 exacto hasta la meta");
                 g.ejecutarMovimiento(ms.get(0));
 
                 afirmar(f0.estaCoronada(), "f0 coronada");
@@ -888,29 +888,54 @@ public class PruebasFase1 {
             }
         });
 
-        caso("ficha unica: combinado que se pasa de meta no se recorta (pase manual)", new Caso() {
+        caso("ultima ficha en el pasillo: tira un solo dado y avanza sin pasarse", new Caso() {
             public void ejecutar() {
                 GestorPartida g = partida(3, 3);
                 Jugador rojo = g.getJugador(ROJO);
                 Ficha f0 = rojo.getFicha(0);
-                colocar(g, ROJO, 0, 70); // unica ficha roja en tablero; 70+6=76 > 75
+                colocar(g, ROJO, 0, 70); // unica ficha roja, ya en el pasillo
 
                 g.tirarDados();
-                igual(1, g.getDoblesConsecutivos(), "Fue doble");
-                List<Movimiento> ms = g.obtenerMovimientosLegales();
-                afirmar(ms.isEmpty(), "No hay recorte por exceso de pasos, solo por pila blanca llena");
-                igual(70, f0.getProgreso(), "La ficha no se movio");
-                igual(FaseTurno.ESPERANDO_PASO_MANUAL, g.getFase(),
-                        "Sin movimientos legales aunque sea doble: pase manual");
-                afirmar(g.puedePasarTurno(), "Boton Pasar turno disponible");
+                afirmar(g.getUltimaTirada().esUnicoDado(), "Tirada de un solo dado en el pasillo");
+                igual(3, g.getUltimaTirada().getDado1(), "El dado unico vale 3 (no se consume el segundo)");
+                igual(0, g.getUltimaTirada().getDado2(), "Sin segundo dado");
+                igual(1, g.getPiscina().tamano(), "La piscina solo tiene el dado unico");
+                igual(0, g.getDoblesConsecutivos(), "Un solo dado nunca es doble");
+                igual(FaseTurno.ESPERANDO_MOVIMIENTO, g.getFase(), "Hay movimiento legal");
 
-                // Con fichas fuera, un doble sin movimiento sigue requiriendo
-                // pase manual (la excepcion de volver a tirar es solo sin fichas en tablero).
-                g.pasarTurno();
-                igual(AZUL, g.getColorActual(), "Pasa el turno a AZUL");
-                igual(0, g.getDoblesConsecutivos(), "La racha de dobles se reinicia");
-                igual(FaseTurno.ESPERANDO_TIRADA, g.getFase(), "AZUL debe tirar");
-                afirmar(!g.puedePasarTurno(), "Boton Pasar turno deshabilitado fuera de la fase manual");
+                List<Movimiento> ms = g.obtenerMovimientosLegales();
+                igual(1, ms.size(), "Solo el movimiento con el dado unico");
+                igual(3, ms.get(0).getValor(), "Avanza exactamente 3");
+                g.ejecutarMovimiento(ms.get(0));
+                igual(73, f0.getProgreso(), "La ficha avanzo dentro del pasillo");
+                afirmar(f0.getCasilla() != null && f0.getCasilla().esPasillo(),
+                        "Sigue en el pasillo de su color");
+                igual(AZUL, g.getColorActual(), "Turno pasa a AZUL");
+            }
+        });
+
+        caso("ficha unica aproximandose: el combinado que se pasa recorta al pasillo", new Caso() {
+            public void ejecutar() {
+                GestorPartida g = partida(6, 6);
+                Jugador rojo = g.getJugador(ROJO);
+                Ficha f0 = rojo.getFicha(0);
+                colocar(g, ROJO, 0, 66); // unica ficha, aun en el anillo
+
+                g.tirarDados();
+                afirmar(!g.getUltimaTirada().esUnicoDado(), "Aun no esta en el pasillo: tirada normal de dos dados");
+                List<Movimiento> ms = g.obtenerMovimientosLegales();
+                afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 12),
+                        "El combinado 12 se pasa de la meta: ilegal");
+                afirmar(hayMovimiento(ms, f0, Movimiento.Tipo.MOVER_RECORTADO, 6),
+                        "Recorte al dado 6 que entra al pasillo");
+
+                g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER_RECORTADO, 6));
+                igual(72, f0.getProgreso(), "La ficha entro al pasillo en vez de seguir dando la vuelta");
+                afirmar(f0.getCasilla() != null && f0.getCasilla().esPasillo()
+                        && f0.getCasilla().getColorPropietario() == ROJO,
+                        "Queda en el pasillo de su color");
+                afirmar(g.getPiscina().estaVacia(), "El otro dado se descarta con el recorte");
+                igual(ROJO, g.getColorActual(), "Fue doble: vuelve a tirar el mismo jugador");
             }
         });
 
@@ -1158,13 +1183,13 @@ public class PruebasFase1 {
 
         caso("victoria al coronar las 4 fichas", new Caso() {
             public void ejecutar() {
-                final GestorPartida g = partida(1, 2);
+                final GestorPartida g = partida(3, 1);
                 Jugador rojo = g.getJugador(ROJO);
                 Ficha f3 = rojo.getFicha(3);
                 coronarDirecto(g, ROJO, 0);
                 coronarDirecto(g, ROJO, 1);
                 coronarDirecto(g, ROJO, 2);
-                colocar(g, ROJO, 3, 72); // unica ficha en juego; 1+2 = 3 pasos
+                colocar(g, ROJO, 3, 72); // unica ficha en el pasillo: dado unico 3 corona exacto
 
                 g.tirarDados();
                 List<Movimiento> ms = g.obtenerMovimientosLegales();

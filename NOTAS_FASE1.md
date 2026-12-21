@@ -57,11 +57,11 @@ java -cp build parchis.pruebas.PruebasFase1
 - **Ficha única en juego**: los dados se combinan en un solo movimiento (no se puede partir
   la tirada). Un 5 natural puede usarse para sacar otra ficha de casa; al hacerlo pasa a
   haber dos fichas en juego y el 5 se consume. Los bonus generados por la ficha única pueden
-  usarse en ella misma si el movimiento es legal. Si el combinado falla por exceso de meta
-  (conteo exacto), no hay recorte (se requiere pase manual si no hay otra acción legal).
-  El recorte aplica si el combinado está bloqueado por una pila llena en blanca o por una
-  barrera (puente) en el camino: se usa un dado individual cuyo movimiento sea legal y se
-  descartan los demás dados (los bonus se conservan).
+  usarse en ella misma si el movimiento es legal. Si el combinado no cabe (barrera, pila
+  llena o exceso sobre la meta), se recorta a un dado individual cuyo movimiento sea legal
+  y se descartan los demás dados (los bonus se conservan). Si la única ficha en juego ya
+  está en el pasillo final, la tirada es de un solo dado (`ResultadoDados` con dado2 = 0;
+  coronación siempre por conteo exacto).
 - **Bonus +10/+20 e inmovilidad**: obligatorios si existe ficha válida en algún subconjunto
   legal. Con 2+ fichas en juego, cualquier subconjunto de la piscina (dados y/o bonus) puede
   mover una ficha en un solo movimiento (p. ej. 4+10=14), salvo la ficha inmovilizada: la que

@@ -157,7 +157,7 @@ public class PruebasFase3 {
             ServidorPartida servidor = new ServidorPartida(0, new ServidorPartida.FabricaGestor() {
                 @Override
                 public GestorPartida crear(List<Integer> activos) {
-                    GestorPartida g = new GestorPartida(new Dados(new RandomFijo(1, 2)),
+                    GestorPartida g = new GestorPartida(new Dados(new RandomFijo(3, 1)),
                             ordenDe(activos));
                     coronarDirecto(g, ColorJugador.ROJO, 0);
                     coronarDirecto(g, ColorJugador.ROJO, 1);

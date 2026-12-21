@@ -276,16 +276,16 @@ public class PruebasFase2 {
         });
 
         caso("coronacion y victoria mediante comandos; partida bloqueada despues", () -> {
-            DespachadorLocal d = despachador(1, 2);
+            DespachadorLocal d = despachador(3, 1);
             coronarDirecto(d, ROJO, 0);
             coronarDirecto(d, ROJO, 1);
             coronarDirecto(d, ROJO, 2);
-            colocar(d, ROJO, 3, 72); // unica ficha en juego: 1+2 = 3 pasos
+            colocar(d, ROJO, 3, 72); // ultima ficha en el pasillo: dado unico 3 corona exacto
 
             ResultadoComando r = d.despachar(new AccionTirar(0));
-            afirmar(r.isExito(), "Tirar 1,2");
+            afirmar(r.isExito(), "Tirar dado unico 3");
             r = d.despachar(new AccionMoverFicha(0, 3, 3));
-            afirmar(r.isExito(), "Mover combinado 3 y coronar: " + r.getError());
+            afirmar(r.isExito(), "Coronar con el dado unico: " + r.getError());
             afirmar(contieneEvento(r, EventoPartida.Tipo.CORONACION), "Evento CORONACION");
             afirmar(contieneEvento(r, EventoPartida.Tipo.VICTORIA), "Evento VICTORIA");
             afirmar(d.isTerminada(), "Partida terminada");

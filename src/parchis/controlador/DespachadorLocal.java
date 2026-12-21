@@ -192,8 +192,10 @@ public class DespachadorLocal implements FachadaPartida {
         ResultadoDados resultado = gestor.tirarDados();
         List<EventoPartida> eventos = new ArrayList<EventoPartida>();
         eventos.add(new EventoPartida(EventoPartida.Tipo.TIRADA, jugadorId, -1,
-                etiquetaJugador(jugadorId) + " tira (" + resultado.getDado1() + ", "
-                        + resultado.getDado2() + ")."));
+                resultado.esUnicoDado()
+                        ? etiquetaJugador(jugadorId) + " tira un solo dado (" + resultado.getDado1() + ")."
+                        : etiquetaJugador(jugadorId) + " tira (" + resultado.getDado1() + ", "
+                                + resultado.getDado2() + ")."));
 
         if (resultado.esDoble() && doblesAntes == Reglas.MAX_DOBLES_CONSECUTIVOS - 1) {
             // El gestor ya devolvio la ficha mas adelantada y paso turno.

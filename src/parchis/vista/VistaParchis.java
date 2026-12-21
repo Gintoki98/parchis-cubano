@@ -1737,7 +1737,9 @@ public class VistaParchis extends ApplicationAdapter {
         if (partida.getUltimaTirada() != null && !dadosAnimados.estaAnimando()) {
             formas.begin(ShapeRenderer.ShapeType.Filled);
             dibujarPips(partida.getUltimaTirada().getDado1(), 825f, 688f, 52f);
-            dibujarPips(partida.getUltimaTirada().getDado2(), 885f, 688f, 52f);
+            if (partida.getUltimaTirada().getDado2() > 0) {
+                dibujarPips(partida.getUltimaTirada().getDado2(), 885f, 688f, 52f);
+            }
             formas.end();
         }
     }
@@ -1861,8 +1863,10 @@ public class VistaParchis extends ApplicationAdapter {
         ResultadoDados tirada = partida.getUltimaTirada();
         String resDados = dadosAnimados.estaAnimando() ? "Tirando..."
                 : (tirada == null ? "Resultado: -"
-                        : "Resultado: " + tirada.getDado1() + " + " + tirada.getDado2()
-                                + " = " + tirada.getSuma());
+                        : (tirada.esUnicoDado()
+                                ? "Resultado: " + tirada.getDado1() + " (1 dado)"
+                                : "Resultado: " + tirada.getDado1() + " + " + tirada.getDado2()
+                                        + " = " + tirada.getSuma()));
         izquierdaArriba(resDados, 952f, 736f, TEXTO_CLARO, 1.0f);
         izquierdaArriba("Dobles seguidos: " + partida.getDoblesConsecutivos(),
                 952f, 712f, TEXTO_SUAVE, 1.0f);

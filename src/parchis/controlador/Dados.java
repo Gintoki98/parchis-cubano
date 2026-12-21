@@ -22,4 +22,9 @@ public class Dados {
         int dado2 = random.nextInt(Reglas.CARAS_DADO) + 1;
         return new ResultadoDados(dado1, dado2);
     }
+
+    /** Tirada de un solo dado (ultima ficha en el pasillo): devuelve (valor, 0). */
+    public ResultadoDados tirarUnico() {
+        return new ResultadoDados(random.nextInt(Reglas.CARAS_DADO) + 1, 0);
+    }
 }

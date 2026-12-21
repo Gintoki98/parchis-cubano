@@ -168,6 +168,16 @@ public class DadosAnimados {
         for (int i = 0; i < dados.length; i++) {
             DadoAnimado d = dados[i];
             d.valorFinal = finales[i];
+            if (finales[i] <= 0) {
+                // Tirada de un solo dado: el segundo dado no se anima ni se dibuja.
+                d.valorVisible = 0;
+                d.estado = Estado.DETENIDO;
+                d.tiempoEstable = 0f;
+                d.timerCara = 0f;
+                d.timerPosado = 0f;
+                d.llegoACasa = false;
+                continue;
+            }
             d.valorVisible = caraAleatoria();
             d.x = cx + (i == 0 ? -tamano * 1.1f : tamano * 1.1f) + aleatorio(-35f, 35f);
             d.y = bandeja.y + bandeja.height + tamano * aleatorio(0.4f, 0.9f);
@@ -287,10 +297,14 @@ public class DadosAnimados {
             formas.rect(bandeja.x, bandeja.y, bandeja.width, bandeja.height);
         }
         for (DadoAnimado d : dados) {
-            dibujarSombra(formas, d);
+            if (d.valorFinal > 0) {
+                dibujarSombra(formas, d);
+            }
         }
         for (DadoAnimado d : dados) {
-            dibujarCuerpo(formas, d);
+            if (d.valorFinal > 0) {
+                dibujarCuerpo(formas, d);
+            }
         }
         formas.end();
 
@@ -300,7 +314,9 @@ public class DadosAnimados {
             formas.rect(bandeja.x, bandeja.y, bandeja.width, bandeja.height);
         }
         for (DadoAnimado d : dados) {
-            dibujarBorde(formas, d);
+            if (d.valorFinal > 0) {
+                dibujarBorde(formas, d);
+            }
         }
         formas.end();
     }
