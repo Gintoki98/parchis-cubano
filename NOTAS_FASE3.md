@@ -1,15 +1,17 @@
 # Fase 3 — Red LAN host autoritativo + clientes TCP
 
-## Ejecucion
+## Ejecucion (ejecutable unico con menu)
 ```bash
 ./compilar.sh
-./ejecutar.sh                      # hot-seat local (sin cambios)
-./host.sh                          # host LAN: servidor en puerto 5050 + lobby local
-./host.sh --puerto 5051            # puerto configurable
-./cliente.sh 192.168.1.10          # cliente LAN (IP manual del host)
-./cliente.sh 192.168.1.10 5050 MiNombre
-./probar.sh                        # Fase 1 (35) + Fase 2 (8) + Fase 3 (3, integracion TCP loopback)
+./ejecutar.sh                      # unico arranque: menu principal
+./probar.sh                        # Fase 1 (38) + Fase 2 (8) + Fase 3 (3, integracion TCP loopback)
 ```
+Flujo de pantallas (sin argumentos ni launchers separados; `host.sh`/`cliente.sh` eliminados):
+menu principal (engranaje de Ajustes arriba a la derecha; Hotseat en el centro; En Red
+debajo, que se expande a Host/Unirse) → Ajustes (nombre persistido en
+`ajustes.properties`, toggles de reglas/vista) o Unirse (IP + nombre precargado desde
+Ajustes, editable) o Host (servidor en el puerto 5050 + lobby local) → Lobby de red
+→ partida. Todas las subpantallas tienen boton Atras arriba a la izquierda.
 Sin args, `LauncherLwjgl3` abre hot-seat local como hasta ahora.
 
 ## Modelo de autoridad

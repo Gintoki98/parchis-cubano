@@ -12,5 +12,8 @@ Thumbs.db
 # Logs
 *.log
 PROMPT_TIRADA_ANIMADA.md
+
+# Ajustes locales de sesion (nombre/flags en el PC de cada usuario)
+ajustes.properties
 NOTAS_FASE1.md
 NOTAS_FASE2.md
