@@ -1220,6 +1220,27 @@ public class PruebasFase1 {
             }
         });
 
+        caso("resolucion de orden por dados: empates re-tiran solo los empatados", new Caso() {
+            public void ejecutar() {
+                parchis.controlador.ResolucionOrden resolucion =
+                        new parchis.controlador.ResolucionOrden(java.util.Arrays.asList(ROJO, AZUL, AMARILLO, VERDE));
+                igual(ROJO, resolucion.siguienteEnTirar(), "Primero tira ROJO");
+                resolucion.registrarTirada(ROJO, 4);
+                igual(AZUL, resolucion.siguienteEnTirar(), "Luego AZUL");
+                resolucion.registrarTirada(AZUL, 6);
+                resolucion.registrarTirada(AMARILLO, 6);
+                resolucion.registrarTirada(VERDE, 1);
+                igual(AZUL, resolucion.siguienteEnTirar(),
+                        "Empate a 6 entre AZUL y AMARILLO: re-tiran ellos, empezando por AZUL");
+                resolucion.registrarTirada(AZUL, 2);
+                igual(AMARILLO, resolucion.siguienteEnTirar(), "Segunda tirada de desempate");
+                resolucion.registrarTirada(AMARILLO, 5);
+                afirmar(resolucion.terminada(), "Orden resuelto");
+                igual(java.util.Arrays.asList(AMARILLO, AZUL, ROJO, VERDE),
+                        resolucion.getOrdenResuelto(), "Orden final de mayor a menor");
+            }
+        });
+
         caso("victoria al coronar las 4 fichas", new Caso() {
             public void ejecutar() {
                 final GestorPartida g = partida(3, 1);

@@ -29,7 +29,9 @@ import parchis.comandos.AccionPasarTurno;
 import parchis.comandos.AccionSacarFicha;
 import parchis.comandos.AccionTirar;
 import parchis.comandos.ComandoAccion;
+import parchis.controlador.Dados;
 import parchis.controlador.DespachadorLocal;
+import parchis.controlador.GestorPartida;
 import parchis.controlador.EventoPartida;
 import parchis.controlador.FachadaPartida;
 import parchis.controlador.FaseTurno;
@@ -65,7 +67,7 @@ public class VistaParchis extends ApplicationAdapter {
 
     /** Pantalla actual del flujo unificado de menus. */
     public enum Pantalla {
-        MENU, AJUSTES, UNIRSE, LOBBY, JUEGO
+        MENU, AJUSTES, UNIRSE, LOBBY, ORDEN, JUEGO
     }
 
     private enum CampoActivo {
@@ -82,6 +84,9 @@ public class VistaParchis extends ApplicationAdapter {
     private static final Rectangle RECT_AJUSTE_PUENTES = new Rectangle(340f, 500f, 600f, 52f);
     private static final Rectangle RECT_AJUSTE_ANIM = new Rectangle(340f, 410f, 600f, 52f);
     private static final Rectangle RECT_AJUSTE_SUGER = new Rectangle(340f, 320f, 600f, 52f);
+    private static final Rectangle RECT_AJUSTE_ORDEN = new Rectangle(340f, 150f, 600f, 52f);
+    private static final Rectangle RECT_ORDEN_LOBBY = new Rectangle(850f, 180f, 300f, 54f);
+    private static final Rectangle RECT_TIRAR_ORDEN = new Rectangle(490f, 120f, 300f, 54f);
     private static final Rectangle RECT_CAMPO_IP = new Rectangle(340f, 600f, 600f, 50f);
     private static final Rectangle RECT_CAMPO_NOMBRE_UN = new Rectangle(340f, 490f, 600f, 50f);
     private static final Rectangle RECT_CONECTAR = new Rectangle(490f, 340f, 300f, 54f);
@@ -204,6 +209,10 @@ public class VistaParchis extends ApplicationAdapter {
     private String textoNombreUnirse = "Jugador";
     private boolean ajusteAnimacionDados = true;
     private boolean ajusteMostrarSugerencias = true;
+    private boolean ajusteOrdenPorDados;
+    private parchis.controlador.ResolucionOrden resolucionLocal;
+    private final Dados dadosMetaOrden = new Dados();
+    private final int[] valoresOrdenLocal = { -1, -1, -1, -1 };
     private String errorPantalla;
     private String ipConexion = "";
     private int secuenciaAnimadaVista;
@@ -417,6 +426,8 @@ public class VistaParchis extends ApplicationAdapter {
                 propiedades.getProperty("animacionDados", "true"));
         ajusteMostrarSugerencias = Boolean.parseBoolean(
                 propiedades.getProperty("mostrarSugerencias", "true"));
+        ajusteOrdenPorDados = Boolean.parseBoolean(
+                propiedades.getProperty("ordenPorDados", "false"));
     }
 
     private void guardarAjustes() {
@@ -427,6 +438,7 @@ public class VistaParchis extends ApplicationAdapter {
                 Boolean.toString(parchis.modelo.Reglas.isPuentesEnTodas()));
         propiedades.setProperty("animacionDados", Boolean.toString(ajusteAnimacionDados));
         propiedades.setProperty("mostrarSugerencias", Boolean.toString(ajusteMostrarSugerencias));
+        propiedades.setProperty("ordenPorDados", Boolean.toString(ajusteOrdenPorDados));
         try {
             java.io.OutputStream salida = new java.io.FileOutputStream("ajustes.properties");
             try {
@@ -465,7 +477,10 @@ public class VistaParchis extends ApplicationAdapter {
                 secuenciaAnimadaVista = partida.getSecuenciaTirada();
                 agregarMensaje("Partida iniciada.");
             } else {
+                dadosAnimados.actualizar(Gdx.graphics.getDeltaTime());
+                procesarTiradaOrdenAnimada();
                 dibujarLobby();
+                dadosAnimados.dibujar(formas);
                 return;
             }
         } else if (pantalla != Pantalla.JUEGO) {
@@ -514,6 +529,21 @@ public class VistaParchis extends ApplicationAdapter {
     // ------------------------------------------------------------------
     // Lobby de red y eventos remotos (Fase 3)
     // ------------------------------------------------------------------
+
+    private void procesarTiradaOrdenAnimada() {
+        if (clienteRed == null) {
+            return;
+        }
+        int secuencia = clienteRed.getUltimaTiradaOrdenSecuencia();
+        if (secuencia > secuenciaAnimadaVista && clienteRed.getUltimaTiradaOrdenColor() >= 0) {
+            secuenciaAnimadaVista = secuencia;
+            if (ajusteAnimacionDados && !dadosAnimados.estaAnimando()) {
+                dadosAnimados.lanzar(new ResultadoDados(
+                        clienteRed.getUltimaTiradaOrdenValor(), 0), null);
+                destinarDadosACasa(clienteRed.getUltimaTiradaOrdenColor());
+            }
+        }
+    }
 
     private void procesarEventosRemotos() {
         for (EventoPartida evento : partida.drenarEventosPendientes()) {
@@ -598,6 +628,19 @@ public class VistaParchis extends ApplicationAdapter {
             clienteRed.enviarOpcionPuentes(!lobby.puentesEnTodas);
             return;
         }
+        if (RECT_ORDEN_LOBBY.contains(p.x, p.y) && lobby != null && !lobby.iniciado
+                && !lobby.ordenEnCurso) {
+            clienteRed.enviarOpcionOrden(!lobby.ordenPorDados);
+            return;
+        }
+        if (RECT_TIRAR_ORDEN.contains(p.x, p.y) && lobby != null && lobby.ordenEnCurso
+                && lobby.colorEsperandoOrden >= 0
+                && clienteRed.getMisColores().contains(Integer.valueOf(lobby.colorEsperandoOrden))
+                && !dadosAnimados.estaAnimando()) {
+            int valorOrden = dadosMetaOrden.tirarUnico().getDado1();
+            clienteRed.enviarTiradaOrden(lobby.colorEsperandoOrden, valorOrden);
+            return;
+        }
         if (RECT_INICIAR.contains(p.x, p.y) && lobby != null && !lobby.iniciado
                 && contarColoresActivos(lobby) >= 2) {
             clienteRed.iniciarPartida();
@@ -630,8 +673,14 @@ public class VistaParchis extends ApplicationAdapter {
             }
         }
         boolean puedeIniciar = lobby != null && !lobby.iniciado && contarColoresActivos(lobby) >= 2;
+        boolean puedeTirarOrden = lobby != null && lobby.ordenEnCurso && lobby.colorEsperandoOrden >= 0
+                && clienteRed != null
+                && clienteRed.getMisColores().contains(Integer.valueOf(lobby.colorEsperandoOrden));
         dibujarBotonAtras();
         dibujarBotonFondo(RECT_PUENTES, lobby != null && !lobby.iniciado, BOTON_ACTIVO, false);
+        dibujarBotonFondo(RECT_ORDEN_LOBBY, lobby != null && !lobby.iniciado && !lobby.ordenEnCurso,
+                BOTON_ACTIVO, false);
+        dibujarBotonFondo(RECT_TIRAR_ORDEN, puedeTirarOrden, BOTON_OK, false);
         dibujarBotonFondo(RECT_INICIAR, puedeIniciar, BOTON_OK, false);
         dibujarBotonFondo(RECT_SALIR_LOBBY, true, BOTON_ACTIVO, false);
         formas.end();
@@ -647,18 +696,21 @@ public class VistaParchis extends ApplicationAdapter {
         formas.end();
 
         lote.begin();
-        izquierdaArriba("Lobby de partida", 60f, 830f, TEXTO_CLARO, 1.8f);
+        izquierdaArriba("Lobby de partida", 150f, 830f, TEXTO_CLARO, 1.8f);
         String modoTxt = modo == ModoVista.HOST
                 ? "Eres el host (puerto " + (servidorRed != null ? servidorRed.getPuerto() : puertoRed) + ")"
                 : "Conectado a " + ipConexion + ":" + puertoRed;
-        izquierdaArriba(modoTxt + "  ·  Conexion #" + miId, 60f, 790f, TEXTO_SUAVE, 1.0f);
+        izquierdaArriba(modoTxt + "  ·  Conexion #" + miId, 160f, 772f, TEXTO_SUAVE, 1.0f);
         izquierdaArriba("Toca un color para reclamarlo o liberarlo (puedes controlar varios).",
-                60f, 765f, TEXTO_SUAVE, 1.0f);
+                60f, 740f, TEXTO_SUAVE, 1.0f);
         for (int colorId = 0; colorId < 4; colorId++) {
             Rectangle r = rectColorLobby(colorId);
             int dueno = duenoDelColor(lobby, colorId);
             String estado = dueno < 0 ? "Libre"
                     : (dueno == miId ? "Tuyo" : "Conexion #" + dueno);
+            if (lobby != null && lobby.ultimosValoresOrden[colorId] >= 0) {
+                estado += " · dado " + lobby.ultimosValoresOrden[colorId];
+            }
             Color texto = colorId == ColorJugador.AMARILLO.ordinal() ? TEXTO_OSCURO : TEXTO_CLARO;
             izquierdaArriba("J" + (colorId + 1) + " " + ColorJugador.values()[colorId].getNombre().toUpperCase(),
                     r.x + 16f, r.y + r.height - 12f, texto, 1.15f);
@@ -707,6 +759,20 @@ public class VistaParchis extends ApplicationAdapter {
                 lobby != null && !lobby.iniciado ? TEXTO_CLARO : TEXTO_SUAVE, 1.0f);
         centroTexto("Atras", RECT_ATRAS.x + RECT_ATRAS.width / 2f,
                 RECT_ATRAS.y + RECT_ATRAS.height / 2f, TEXTO_CLARO, 1.0f);
+        centroTexto(lobby != null && lobby.ordenPorDados
+                        ? "Orden por dados [SI]"
+                        : "Orden por dados [NO]",
+                RECT_ORDEN_LOBBY.x + RECT_ORDEN_LOBBY.width / 2f,
+                RECT_ORDEN_LOBBY.y + RECT_ORDEN_LOBBY.height / 2f,
+                lobby != null && !lobby.iniciado && !lobby.ordenEnCurso ? TEXTO_CLARO : TEXTO_SUAVE, 1.0f);
+        if (lobby != null && lobby.ordenEnCurso && lobby.colorEsperandoOrden >= 0) {
+            izquierdaArriba("Tirada de orden: espera a "
+                    + DespachadorLocal.etiquetaJugador(lobby.colorEsperandoOrden) + "...",
+                    60f, 275f, TEXTO_CLARO, 1.0f);
+        }
+        centroTexto("Tirar dado de orden", RECT_TIRAR_ORDEN.x + RECT_TIRAR_ORDEN.width / 2f,
+                RECT_TIRAR_ORDEN.y + RECT_TIRAR_ORDEN.height / 2f,
+                puedeTirarOrden ? TEXTO_CLARO : TEXTO_SUAVE, 1.0f);
         centroTexto("Iniciar partida", RECT_INICIAR.x + RECT_INICIAR.width / 2f,
                 RECT_INICIAR.y + RECT_INICIAR.height / 2f,
                 puedeIniciar ? TEXTO_CLARO : TEXTO_SUAVE, 1.0f);
@@ -717,9 +783,58 @@ public class VistaParchis extends ApplicationAdapter {
 
     private void iniciarPartidaLocal() {
         modo = ModoVista.LOCAL;
+        if (ajusteOrdenPorDados) {
+            resolucionLocal = new parchis.controlador.ResolucionOrden(
+                    java.util.Arrays.asList(ColorJugador.values()));
+            java.util.Arrays.fill(valoresOrdenLocal, -1);
+            pantalla = Pantalla.ORDEN;
+            campoActivo = CampoActivo.NINGUNO;
+            return;
+        }
         reiniciarPartida();
         pantalla = Pantalla.JUEGO;
         campoActivo = CampoActivo.NINGUNO;
+    }
+
+    private void tirarOrdenLocal() {
+        if (resolucionLocal == null || resolucionLocal.terminada()
+                || dadosAnimados.estaAnimando()) {
+            return;
+        }
+        ColorJugador color = resolucionLocal.siguienteEnTirar();
+        if (color == null) {
+            return;
+        }
+        int valor = dadosMetaOrden.tirarUnico().getDado1();
+        valoresOrdenLocal[color.ordinal()] = valor;
+        if (ajusteAnimacionDados) {
+            dadosAnimados.lanzar(new ResultadoDados(valor, 0), null);
+            destinarDadosACasa(color.ordinal());
+        }
+        resolucionLocal.registrarTirada(color, valor);
+        if (resolucionLocal.terminada()) {
+            java.util.List<ColorJugador> orden = resolucionLocal.getOrdenResuelto();
+            partida = new DespachadorLocal(new GestorPartida(new Dados(),
+                    orden.toArray(new ColorJugador[0])));
+            deslizamientos.clear();
+            objetivosVisuales.clear();
+            progresosVisuales.clear();
+            limpiarSeleccion();
+            mensajes.clear();
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < orden.size(); i++) {
+                if (i > 0) {
+                    sb.append(", ");
+                }
+                sb.append("J").append(orden.get(i).ordinal() + 1);
+            }
+            agregarMensaje("Orden de turno por dados: " + sb.toString() + ".");
+            agregarMensaje("Nueva partida. Turno de "
+                    + DespachadorLocal.etiquetaJugador(orden.get(0).ordinal())
+                    + ". Pulsa Tirar dados.");
+            secuenciaAnimadaVista = 0;
+            pantalla = Pantalla.JUEGO;
+        }
     }
 
     private void iniciarHost() {
@@ -779,6 +894,18 @@ public class VistaParchis extends ApplicationAdapter {
             return;
         }
         Vector2 p = obtenerPuntero();
+        if (pantalla == Pantalla.ORDEN) {
+            if (dadosAnimados.estaAnimando()) {
+                return;
+            }
+            if (RECT_ATRAS.contains(p.x, p.y)) {
+                pantalla = Pantalla.MENU;
+                menuRedExpandido = false;
+            } else if (RECT_TIRAR_ORDEN.contains(p.x, p.y)) {
+                tirarOrdenLocal();
+            }
+            return;
+        }
         if (pantalla == Pantalla.MENU) {
             if (RECT_GEAR.contains(p.x, p.y)) {
                 pantalla = Pantalla.AJUSTES;
@@ -819,6 +946,9 @@ public class VistaParchis extends ApplicationAdapter {
             } else if (RECT_AJUSTE_SUGER.contains(p.x, p.y)) {
                 ajusteMostrarSugerencias = !ajusteMostrarSugerencias;
                 guardarAjustes();
+            } else if (RECT_AJUSTE_ORDEN.contains(p.x, p.y)) {
+                ajusteOrdenPorDados = !ajusteOrdenPorDados;
+                guardarAjustes();
             } else {
                 campoActivo = CampoActivo.NINGUNO;
             }
@@ -842,9 +972,56 @@ public class VistaParchis extends ApplicationAdapter {
             dibujarAjustes();
         } else if (pantalla == Pantalla.UNIRSE) {
             dibujarUnirse();
+        } else if (pantalla == Pantalla.ORDEN) {
+            dibujarOrdenLocal();
         } else {
             dibujarMenuPrincipal();
         }
+    }
+
+    private void dibujarOrdenLocal() {
+        formas.begin(ShapeRenderer.ShapeType.Filled);
+        formas.setColor(PANEL_FONDO);
+        formas.rect(0f, 0f, MUNDO_ANCHO, MUNDO_ALTO);
+        dibujarBotonAtras();
+        boolean puedeTirar = resolucionLocal != null && !resolucionLocal.terminada()
+                && !dadosAnimados.estaAnimando();
+        dibujarBotonFondo(RECT_TIRAR_ORDEN, puedeTirar, BOTON_OK, false);
+        formas.end();
+
+        lote.begin();
+        centroTexto("Atras", RECT_ATRAS.x + RECT_ATRAS.width / 2f,
+                RECT_ATRAS.y + RECT_ATRAS.height / 2f, TEXTO_CLARO, 1.0f);
+        izquierdaArriba("Orden de turno por dados", 160f, 830f, TEXTO_CLARO, 1.6f);
+        ColorJugador siguiente = resolucionLocal == null ? null : resolucionLocal.siguienteEnTirar();
+        String prompt = siguiente == null ? "Resolviendo..."
+                : "Tira el dado de " + DespachadorLocal.etiquetaJugador(siguiente.ordinal());
+        izquierdaArriba(prompt, 60f, 760f, TEXTO_SUAVE, 1.15f);
+        float y = 690f;
+        for (ColorJugador color : ColorJugador.values()) {
+            int valor = valoresOrdenLocal[color.ordinal()];
+            izquierdaArriba("J" + (color.ordinal() + 1) + " " + color.getNombre() + ": "
+                    + (valor < 0 ? "-" : String.valueOf(valor)), 60f, y, TEXTO_CLARO, 1.1f);
+            y -= 26f;
+        }
+        if (resolucionLocal != null && !resolucionLocal.getOrdenResuelto().isEmpty()) {
+            StringBuilder sb = new StringBuilder("Orden hasta ahora: ");
+            java.util.List<ColorJugador> parcial = resolucionLocal.getOrdenResuelto();
+            for (int i = 0; i < parcial.size(); i++) {
+                if (i > 0) {
+                    sb.append(", ");
+                }
+                sb.append("J").append(parcial.get(i).ordinal() + 1);
+            }
+            izquierdaArriba(sb.toString(), 60f, y - 6f, TEXTO_SUAVE, 1.0f);
+        }
+        izquierdaArriba("El mayor sale primero; los empates vuelven a tirar entre ellos.",
+                60f, 300f, TEXTO_SUAVE, 1.0f);
+        centroTexto("Tirar dado de orden", RECT_TIRAR_ORDEN.x + RECT_TIRAR_ORDEN.width / 2f,
+                RECT_TIRAR_ORDEN.y + RECT_TIRAR_ORDEN.height / 2f,
+                puedeTirar ? TEXTO_CLARO : TEXTO_SUAVE, 1.1f);
+        lote.end();
+        dadosAnimados.dibujar(formas);
     }
 
     private void dibujarBotonAtras() {
@@ -924,6 +1101,7 @@ public class VistaParchis extends ApplicationAdapter {
         dibujarBotonFondo(RECT_AJUSTE_PUENTES, true, BOTON_ACTIVO, false);
         dibujarBotonFondo(RECT_AJUSTE_ANIM, true, BOTON_ACTIVO, false);
         dibujarBotonFondo(RECT_AJUSTE_SUGER, true, BOTON_ACTIVO, false);
+        dibujarBotonFondo(RECT_AJUSTE_ORDEN, true, BOTON_ACTIVO, false);
         formas.end();
 
         dibujarCampo(RECT_CAMPO_NOMBRE_AJ, textoNombreAjustes,
@@ -952,6 +1130,10 @@ public class VistaParchis extends ApplicationAdapter {
                 RECT_AJUSTE_SUGER.y + RECT_AJUSTE_SUGER.height / 2f, TEXTO_CLARO, 1.0f);
         izquierdaArriba("Fijas (sin opcion): maximo 2 por casilla, inmovilidad, dado unico en el pasillo.",
                 340f, 290f, TEXTO_SUAVE, 0.9f);
+        izquierdaArriba("Orden de turno tirando un dado cada jugador (mayor primero; empates re-tiran):", 340f, 250f, TEXTO_SUAVE, 0.9f);
+        centroTexto(ajusteOrdenPorDados ? "Orden por dados [SI]" : "Orden por dados [NO]",
+                RECT_AJUSTE_ORDEN.x + RECT_AJUSTE_ORDEN.width / 2f,
+                RECT_AJUSTE_ORDEN.y + RECT_AJUSTE_ORDEN.height / 2f, TEXTO_CLARO, 1.0f);
         lote.end();
     }
 

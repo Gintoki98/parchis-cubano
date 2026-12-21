@@ -36,6 +36,8 @@ public final class ProtocoloRed {
     public static final byte C_INICIAR = 4;
     public static final byte C_ACCION = 5;
     public static final byte C_OPCION_PUENTES = 6;
+    public static final byte C_OPCION_ORDEN = 7;
+    public static final byte C_TIRADA_ORDEN_VALOR = 8;
 
     // Host -> Cliente
     public static final byte S_ID_CONEXION = 10;
@@ -44,6 +46,7 @@ public final class ProtocoloRed {
     public static final byte S_EVENTO = 13;
     public static final byte S_RESULTADO = 14;
     public static final byte S_ERROR = 15;
+    public static final byte S_TIRADA_ORDEN = 16;
 
     private ProtocoloRed() {
     }
@@ -62,6 +65,10 @@ public final class ProtocoloRed {
     public static final class LobbyRed {
         public boolean iniciado;
         public boolean puentesEnTodas;
+        public boolean ordenPorDados;
+        public boolean ordenEnCurso;
+        public int colorEsperandoOrden = -1;
+        public final int[] ultimosValoresOrden = { -1, -1, -1, -1 };
         public final List<ConexionInfo> conexiones = new ArrayList<ConexionInfo>();
         public final List<Integer> coloresActivos = new ArrayList<Integer>();
     }
@@ -192,6 +199,12 @@ public final class ProtocoloRed {
             salida.writeInt(color.intValue());
         }
         salida.writeBoolean(lobby.puentesEnTodas);
+        salida.writeBoolean(lobby.ordenPorDados);
+        salida.writeBoolean(lobby.ordenEnCurso);
+        salida.writeInt(lobby.colorEsperandoOrden);
+        for (int i = 0; i < 4; i++) {
+            salida.writeInt(lobby.ultimosValoresOrden[i]);
+        }
     }
 
     public static LobbyRed leerLobby(DataInput entrada) throws IOException {
@@ -214,6 +227,12 @@ public final class ProtocoloRed {
             lobby.coloresActivos.add(Integer.valueOf(entrada.readInt()));
         }
         lobby.puentesEnTodas = entrada.readBoolean();
+        lobby.ordenPorDados = entrada.readBoolean();
+        lobby.ordenEnCurso = entrada.readBoolean();
+        lobby.colorEsperandoOrden = entrada.readInt();
+        for (int i = 0; i < 4; i++) {
+            lobby.ultimosValoresOrden[i] = entrada.readInt();
+        }
         return lobby;
     }
 

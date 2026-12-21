@@ -196,6 +196,63 @@ public class PruebasFase3 {
             }
         });
 
+        caso("orden de turno por dados: empates re-tiran y el host crea la partida", () -> {
+            ServidorPartida servidor = new ServidorPartida(0);
+            afirmar(servidor.start(), "El servidor arranca");
+            ClienteRed clienteA = new ClienteRed();
+            ClienteRed clienteB = new ClienteRed();
+            try {
+                int puerto = servidor.getPuerto();
+                afirmar(clienteA.conectar("127.0.0.1", puerto, "A"), "A conecta");
+                afirmar(clienteB.conectar("127.0.0.1", puerto, "B"), "B conecta");
+                clienteA.reclamarColor(0);
+                clienteA.reclamarColor(1);
+                clienteB.reclamarColor(2); // VERDE inactivo
+                esperar("A con ROJO+AZUL y B con AMARILLO",
+                        () -> clienteA.getMisColores().size() == 2
+                                && clienteB.getMisColores().contains(Integer.valueOf(2)));
+
+                clienteA.enviarOpcionOrden(true);
+                esperar("lobby con orden por dados activado en B",
+                        () -> clienteB.getLobby() != null && clienteB.getLobby().ordenPorDados
+                                && !clienteB.getLobby().ordenEnCurso);
+
+                clienteB.iniciarPartida();
+                esperar("resolucion de orden en curso esperando a ROJO",
+                        () -> clienteA.getLobby() != null && clienteA.getLobby().ordenEnCurso
+                                && clienteA.getLobby().colorEsperandoOrden == 0
+                                && !clienteA.getLobby().iniciado);
+
+                clienteB.enviarTiradaOrden(0, 4);
+                esperar("error por no ser el dueno del color",
+                        () -> clienteB.getUltimoErrorLobby() != null
+                                && clienteB.getUltimoErrorLobby().contains("No controlas"));
+
+                clienteA.enviarTiradaOrden(0, 4);
+                esperar("ROJO tiro 4 y espera AZUL",
+                        () -> clienteB.getLobby().ultimosValoresOrden[0] == 4
+                                && clienteB.getLobby().colorEsperandoOrden == 1);
+                clienteA.enviarTiradaOrden(1, 6);
+                clienteB.enviarTiradaOrden(2, 6);
+                esperar("empate a 6: re-tiran AZUL y AMARILLO",
+                        () -> clienteA.getLobby().ordenEnCurso
+                                && clienteA.getLobby().colorEsperandoOrden == 1);
+                clienteA.enviarTiradaOrden(1, 2);
+                clienteB.enviarTiradaOrden(2, 5);
+                esperar("partida iniciada con AMARILLO primero",
+                        () -> clienteA.getLobby().iniciado
+                                && clienteA.getFachada().getJugadorActualId() == 2
+                                && clienteA.getFachada().getFase() == FaseTurno.ESPERANDO_TIRADA);
+                esperar("B ve el mismo orden resuelto",
+                        () -> clienteB.getFachada().getJugadorActualId() == 2
+                                && clienteB.getFachada().esTurnoPropio());
+            } finally {
+                clienteA.cerrar();
+                clienteB.cerrar();
+                servidor.stop();
+            }
+        });
+
         System.out.println();
         System.out.println("Resultado: " + (total - fallos) + "/" + total
                 + " pruebas superadas, " + fallos + " fallidas.");

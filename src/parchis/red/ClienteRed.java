@@ -34,6 +34,9 @@ public class ClienteRed {
             new ConcurrentLinkedQueue<EventoPartida>();
     private volatile ProtocoloRed.LobbyRed lobby;
     private volatile int miConexionId = -1;
+    private volatile int ultimaTiradaOrdenColor = -1;
+    private volatile int ultimaTiradaOrdenValor;
+    private volatile int ultimaTiradaOrdenSecuencia;
     private volatile String ultimoErrorLobby;
     private volatile boolean conectado;
     private final FachadaRemota fachada;
@@ -115,6 +118,49 @@ public class ClienteRed {
 
     public void liberarColor(int colorId) {
         enviarLobby(ProtocoloRed.C_LIBERAR_COLOR, colorId);
+    }
+
+    public void enviarOpcionOrden(boolean activa) {
+        synchronized (lockEnvio) {
+            if (!isConectado()) {
+                return;
+            }
+            try {
+                salida.writeByte(ProtocoloRed.C_OPCION_ORDEN);
+                salida.writeBoolean(activa);
+                salida.flush();
+            } catch (IOException e) {
+                ultimoErrorLobby = "Error de red: " + e.getMessage();
+            }
+        }
+    }
+
+    public void enviarTiradaOrden(int colorId, int valor) {
+        synchronized (lockEnvio) {
+            if (!isConectado()) {
+                return;
+            }
+            try {
+                salida.writeByte(ProtocoloRed.C_TIRADA_ORDEN_VALOR);
+                salida.writeInt(colorId);
+                salida.writeInt(valor);
+                salida.flush();
+            } catch (IOException e) {
+                ultimoErrorLobby = "Error de red: " + e.getMessage();
+            }
+        }
+    }
+
+    public int getUltimaTiradaOrdenColor() {
+        return ultimaTiradaOrdenColor;
+    }
+
+    public int getUltimaTiradaOrdenValor() {
+        return ultimaTiradaOrdenValor;
+    }
+
+    public int getUltimaTiradaOrdenSecuencia() {
+        return ultimaTiradaOrdenSecuencia;
     }
 
     public void enviarOpcionPuentes(boolean todas) {
@@ -226,6 +272,11 @@ public class ClienteRed {
                     }
                     case ProtocoloRed.S_ERROR:
                         ultimoErrorLobby = entrada.readUTF();
+                        break;
+                    case ProtocoloRed.S_TIRADA_ORDEN:
+                        ultimaTiradaOrdenColor = entrada.readInt();
+                        ultimaTiradaOrdenValor = entrada.readInt();
+                        ultimaTiradaOrdenSecuencia = entrada.readInt();
                         break;
                     default:
                         throw new IOException("Tipo de mensaje desconocido: " + tipo);

@@ -18,6 +18,7 @@ import parchis.controlador.Dados;
 import parchis.controlador.DespachadorLocal;
 import parchis.controlador.EventoPartida;
 import parchis.controlador.GestorPartida;
+import parchis.controlador.ResolucionOrden;
 import parchis.controlador.ResultadoComando;
 import parchis.modelo.ColorJugador;
 
@@ -63,6 +64,11 @@ public class ServidorPartida {
     private int siguienteId = 1;
     private boolean iniciado;
     private boolean puentesEnTodas;
+    private boolean ordenPorDados;
+    private boolean ordenEnCurso;
+    private ResolucionOrden resolucionOrden;
+    private int secuenciaOrden;
+    private final int[] ultimosValoresOrden = { -1, -1, -1, -1 };
     private GestorPartida gestor;
     private DespachadorLocal despachador;
     private List<Integer> coloresActivos = new ArrayList<Integer>();
@@ -151,6 +157,14 @@ public class ServidorPartida {
         ProtocoloRed.LobbyRed lobby = new ProtocoloRed.LobbyRed();
         lobby.iniciado = iniciado;
         lobby.puentesEnTodas = puentesEnTodas;
+        lobby.ordenPorDados = ordenPorDados;
+        lobby.ordenEnCurso = ordenEnCurso;
+        lobby.colorEsperandoOrden = ordenEnCurso && resolucionOrden != null
+                && resolucionOrden.siguienteEnTirar() != null
+                ? resolucionOrden.siguienteEnTirar().ordinal() : -1;
+        for (int i = 0; i < 4; i++) {
+            lobby.ultimosValoresOrden[i] = ultimosValoresOrden[i];
+        }
         for (Conexion conexion : conexiones) {
             ProtocoloRed.ConexionInfo info = new ProtocoloRed.ConexionInfo();
             info.id = conexion.id;
@@ -247,6 +261,29 @@ public class ServidorPartida {
                         }
                         break;
                     }
+                    case ProtocoloRed.C_OPCION_ORDEN: {
+                        boolean valorOrden = entradaStream.readBoolean();
+                        String errorOrden = null;
+                        synchronized (lockLobby) {
+                            if (iniciado || ordenEnCurso) {
+                                errorOrden = "El orden por dados solo se cambia en el lobby.";
+                            } else {
+                                ordenPorDados = valorOrden;
+                            }
+                        }
+                        if (errorOrden != null) {
+                            enviarError(conexion, errorOrden);
+                        } else {
+                            broadcastLobby();
+                        }
+                        break;
+                    }
+                    case ProtocoloRed.C_TIRADA_ORDEN_VALOR: {
+                        int colorTirada = entradaStream.readInt();
+                        int valorTirada = entradaStream.readInt();
+                        procesarTiradaOrden(conexion, colorTirada, valorTirada);
+                        break;
+                    }
                     case ProtocoloRed.C_ACCION: {
                         ComandoAccion comando = SerializadorComandos.leer(entradaStream);
                         procesarAccion(conexion, comando);
@@ -334,6 +371,17 @@ public class ServidorPartida {
                 }
                 if (activos.size() < 2) {
                     error = "Se requieren al menos 2 colores activos para iniciar.";
+                } else if (ordenPorDados) {
+                    List<ColorJugador> coloresOrden = new ArrayList<ColorJugador>();
+                    for (Integer activo : activos) {
+                        coloresOrden.add(ColorJugador.values()[activo.intValue()]);
+                    }
+                    resolucionOrden = new ResolucionOrden(coloresOrden);
+                    ordenEnCurso = true;
+                    secuenciaOrden = 0;
+                    for (int i = 0; i < ultimosValoresOrden.length; i++) {
+                        ultimosValoresOrden[i] = -1;
+                    }
                 } else {
                     coloresActivos = activos;
                     parchis.modelo.Reglas.setPuentesEnTodas(puentesEnTodas);
@@ -350,7 +398,78 @@ public class ServidorPartida {
             return;
         }
         broadcastLobby();
-        broadcastEstado(null);
+        if (iniciado) {
+            broadcastEstado(null);
+        }
+    }
+
+    private void procesarTiradaOrden(Conexion conexion, int colorId, int valor) {
+        String error = null;
+        boolean terminadaAhora = false;
+        int secuencia = -1;
+        synchronized (lockLobby) {
+            if (!ordenEnCurso || resolucionOrden == null || resolucionOrden.terminada()) {
+                error = "No hay resolucion de orden en curso.";
+            } else if (colorId < 0 || colorId >= ColorJugador.values().length) {
+                error = "Color invalido: " + colorId;
+            } else if (!conexion.colores.contains(Integer.valueOf(colorId))) {
+                error = "No controlas el color J" + (colorId + 1) + "; no puedes tirar por el.";
+            } else if (resolucionOrden.siguienteEnTirar() == null
+                    || resolucionOrden.siguienteEnTirar().ordinal() != colorId) {
+                error = "No es el turno de tirada de orden de J" + (colorId + 1) + ".";
+            } else if (valor < 1 || valor > 6) {
+                error = "Valor de dado invalido: " + valor;
+            } else {
+                resolucionOrden.registrarTirada(ColorJugador.values()[colorId], valor);
+                ultimosValoresOrden[colorId] = valor;
+                secuenciaOrden++;
+                secuencia = secuenciaOrden;
+                if (resolucionOrden.terminada()) {
+                    List<ColorJugador> ordenFinal = resolucionOrden.getOrdenResuelto();
+                    List<Integer> idsOrden = new ArrayList<Integer>();
+                    for (ColorJugador color : ordenFinal) {
+                        idsOrden.add(Integer.valueOf(color.ordinal()));
+                    }
+                    coloresActivos = idsOrden;
+                    parchis.modelo.Reglas.setPuentesEnTodas(puentesEnTodas);
+                    gestor = fabrica.crear(new ArrayList<Integer>(idsOrden));
+                    despachador = new DespachadorLocal(gestor);
+                    secuenciaTiradas = 0;
+                    tiradaJugadorId = -1;
+                    iniciado = true;
+                    ordenEnCurso = false;
+                    terminadaAhora = true;
+                }
+            }
+        }
+        if (error != null) {
+            enviarError(conexion, error);
+            return;
+        }
+        broadcastTiradaOrden(colorId, valor, secuencia);
+        broadcastLobby();
+        if (terminadaAhora) {
+            broadcastEstado(null);
+        }
+    }
+
+    private void broadcastTiradaOrden(final int colorId, final int valor, final int secuencia) {
+        List<Conexion> copia;
+        synchronized (lockLobby) {
+            copia = new ArrayList<Conexion>(conexiones);
+        }
+        for (Conexion conexion : copia) {
+            if (conexion.conectado) {
+                enviar(conexion, ProtocoloRed.S_TIRADA_ORDEN, new AccionEnvio() {
+                    @Override
+                    public void escribir(DataOutputStream salidaStream) throws IOException {
+                        salidaStream.writeInt(colorId);
+                        salidaStream.writeInt(valor);
+                        salidaStream.writeInt(secuencia);
+                    }
+                });
+            }
+        }
     }
 
     private void procesarAccion(Conexion conexion, ComandoAccion comando) {
