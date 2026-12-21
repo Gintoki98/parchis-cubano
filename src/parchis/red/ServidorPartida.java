@@ -62,6 +62,7 @@ public class ServidorPartida {
     private final Object lockLobby = new Object();
     private int siguienteId = 1;
     private boolean iniciado;
+    private boolean puentesEnTodas;
     private GestorPartida gestor;
     private DespachadorLocal despachador;
     private List<Integer> coloresActivos = new ArrayList<Integer>();
@@ -149,6 +150,7 @@ public class ServidorPartida {
     private ProtocoloRed.LobbyRed construirLobby() {
         ProtocoloRed.LobbyRed lobby = new ProtocoloRed.LobbyRed();
         lobby.iniciado = iniciado;
+        lobby.puentesEnTodas = puentesEnTodas;
         for (Conexion conexion : conexiones) {
             ProtocoloRed.ConexionInfo info = new ProtocoloRed.ConexionInfo();
             info.id = conexion.id;
@@ -228,6 +230,23 @@ public class ServidorPartida {
                     case ProtocoloRed.C_INICIAR:
                         iniciarPartida(conexion);
                         break;
+                    case ProtocoloRed.C_OPCION_PUENTES: {
+                        boolean valor = entradaStream.readBoolean();
+                        String errorOpcion = null;
+                        synchronized (lockLobby) {
+                            if (iniciado) {
+                                errorOpcion = "La opcion de puentes solo se cambia en el lobby.";
+                            } else {
+                                puentesEnTodas = valor;
+                            }
+                        }
+                        if (errorOpcion != null) {
+                            enviarError(conexion, errorOpcion);
+                        } else {
+                            broadcastLobby();
+                        }
+                        break;
+                    }
                     case ProtocoloRed.C_ACCION: {
                         ComandoAccion comando = SerializadorComandos.leer(entradaStream);
                         procesarAccion(conexion, comando);
@@ -317,6 +336,7 @@ public class ServidorPartida {
                     error = "Se requieren al menos 2 colores activos para iniciar.";
                 } else {
                     coloresActivos = activos;
+                    parchis.modelo.Reglas.setPuentesEnTodas(puentesEnTodas);
                     gestor = fabrica.crear(new ArrayList<Integer>(activos));
                     despachador = new DespachadorLocal(gestor);
                     secuenciaTiradas = 0;
@@ -444,7 +464,7 @@ public class ServidorPartida {
                 return;
             }
             estado = ProtocoloRed.desdeGestor(gestor, secuenciaTiradas, tiradaJugadorId,
-                    new ArrayList<Integer>(coloresActivos));
+                    new ArrayList<Integer>(coloresActivos), puentesEnTodas);
         }
         List<Conexion> copia;
         synchronized (lockLobby) {

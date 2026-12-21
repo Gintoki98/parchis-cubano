@@ -117,6 +117,21 @@ public class ClienteRed {
         enviarLobby(ProtocoloRed.C_LIBERAR_COLOR, colorId);
     }
 
+    public void enviarOpcionPuentes(boolean todas) {
+        synchronized (lockEnvio) {
+            if (!isConectado()) {
+                return;
+            }
+            try {
+                salida.writeByte(ProtocoloRed.C_OPCION_PUENTES);
+                salida.writeBoolean(todas);
+                salida.flush();
+            } catch (IOException e) {
+                ultimoErrorLobby = "Error de red: " + e.getMessage();
+            }
+        }
+    }
+
     public void iniciarPartida() {
         synchronized (lockEnvio) {
             if (!isConectado()) {

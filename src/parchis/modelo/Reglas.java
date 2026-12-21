@@ -24,23 +24,42 @@ public final class Reglas {
     public static final int PASOS_CAPTURA = 10;
     public static final int PASOS_CORONACION = 20;
     public static final int MAX_DOBLES_CONSECUTIVOS = 3;
-    public static final int MAX_PILA_BLANCA = 3;
+    /** Maximo de fichas que pueden habitar una casilla (sea del color que sea). */
+    public static final int MAX_FICHAS_POR_CASILLA = 2;
+    public static final int MAX_PILA_BLANCA = MAX_FICHAS_POR_CASILLA;
     public static final int MIN_DOBLE = 1;
+
+    /**
+     * Variante de puentes elegida en el menu de opciones de la sesion:
+     * false (por defecto) = puentes solo en casillas seguras (gris/de color);
+     * true = puentes tambien en blancas. En ambos casos nunca se puede
+     * aterrizar en una casilla con 2 fichas (maximo de ocupacion).
+     */
+    private static boolean puentesEnTodas;
+
+    public static boolean isPuentesEnTodas() {
+        return puentesEnTodas;
+    }
+
+    public static void setPuentesEnTodas(boolean valor) {
+        puentesEnTodas = valor;
+    }
 
     private Reglas() {
     }
 
     /**
-     * Dos fichas del mismo color en casilla gris o de color del anillo
-     * (nunca en blanca, nunca en pasillo) forman barrera.
+     * Dos fichas del mismo color forman barrera si la casilla admite barrera
+     * (gris/de color, anillo o pasillo) o, con la variante de puentes en todas
+     * las casillas, en cualquier casilla (tambien blancas).
      */
     public static boolean formanBarrera(Casilla casilla, ColorJugador color) {
-        return casilla.admiteBarrera() && casilla.contarFichasDe(color) >= 2;
+        return (puentesEnTodas || casilla.admiteBarrera()) && casilla.contarFichasDe(color) >= 2;
     }
 
     /** Hay barrera en la casilla si algun color tiene 2 o mas fichas en ella. */
     public static boolean hayBarrera(Casilla casilla) {
-        if (!casilla.admiteBarrera()) {
+        if (!puentesEnTodas && !casilla.admiteBarrera()) {
             return false;
         }
         for (ColorJugador color : ColorJugador.values()) {
@@ -51,7 +70,7 @@ public final class Reglas {
         return false;
     }
 
-    /** Casilla blanca del anillo con 3 fichas (pila llena: no admite otra ficha). */
+    /** Casilla blanca del anillo con 2 fichas (llena: no admite otra ficha). */
     public static boolean esPilaBlancaLlena(Casilla casilla) {
         return casilla.esDelAnillo() && casilla.esBlanca()
                 && casilla.cantidadFichas() >= MAX_PILA_BLANCA;
@@ -61,12 +80,14 @@ public final class Reglas {
      * Legalidad de aterrizar (o salir) en una casilla del anillo. No resuelve
      * capturas; solo comprueba si la ficha puede ocupar la casilla:
      * <ul>
-     *   <li>Barrera (2+ fichas de un color en gris/color): prohibido para todos.</li>
-     *   <li>Blanca: captura normal si hay 1 o 2 rivales; prohibido si hay 3
-     *       rivales (pila llena) o si ya hay 3 fichas propias (maximo 3).</li>
-     *   <li>Gris: no capturable, sin limite salvo barrera.</li>
-     *   <li>Color casa (inicio): sin limite salvo barrera; la captura especial
-     *       de inicio se resuelve aparte.</li>
+     *   <li>Maximo 2 fichas por casilla, sean del color que sean: aterrizar
+     *       sobre una casilla con 2 fichas es ilegal (nunca detenerse ahi),
+     *       salvo la captura especial de inicio (ver abajo).</li>
+     *   <li>Barrera (2+ fichas de un color en casilla que admite puente):
+     *       prohibido aterrizar y cruzar, para todos.</li>
+     *   <li>Blanca con 1 rival: captura normal. Gris: cohabita sin captura.</li>
+     *   <li>Inicio con 2 rivales de dos jugadores distintos: permitido solo
+     *       para capturarlos al siguiente mas proximo (vuelve a quedar en 2).</li>
      * </ul>
      */
     public static boolean puedeAterrizarEnAnillo(Casilla destino, ColorJugador jugador) {
@@ -79,20 +100,32 @@ public final class Reglas {
         if (hayBarrera(destino)) {
             return false;
         }
-        switch (destino.getTipo()) {
-            case BLANCA:
-                int propias = destino.contarFichasDe(jugador);
-                int rivales = destino.cantidadFichas() - propias;
-                if (rivales >= MAX_PILA_BLANCA) {
-                    return false;
-                }
-                return propias + 1 <= MAX_PILA_BLANCA;
-            case GRIS:
-            case COLOR_CASA:
-                return true;
-            default:
-                throw new IllegalStateException("Tipo de casilla desconocido: " + destino.getTipo());
+        if (destino.cantidadFichas() >= MAX_FICHAS_POR_CASILLA) {
+            return esCapturaEnInicioPermitida(destino, jugador);
         }
+        return true;
+    }
+
+    /**
+     * Unico aterrizaje permitido sobre una casilla con 2 fichas: la casilla
+     * de inicio ocupada por dos rivales de dos jugadores distintos (sin
+     * fichas propias), donde se captura al siguiente mas proximo.
+     */
+    public static boolean esCapturaEnInicioPermitida(Casilla destino, ColorJugador jugador) {
+        if (destino == null || jugador == null || !destino.esInicio()
+                || destino.cantidadFichas() != MAX_FICHAS_POR_CASILLA
+                || destino.contarFichasDe(jugador) != 0) {
+            return false;
+        }
+        ColorJugador primero = null;
+        for (Ficha ficha : destino.getFichas()) {
+            if (primero == null) {
+                primero = ficha.getColor();
+            } else if (ficha.getColor() != primero) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -133,9 +166,11 @@ public final class Reglas {
             return true;
         }
         if (destino >= PROGRESO_ENTRADA_PASILLO) {
-            // Pasillo privado del color: sin captura, pero un puente (2+ fichas
-            // en la casilla de color) tampoco se puede ocupar.
-            return !hayBarrera(tablero.getCasillaPorProgreso(color, destino));
+            // Pasillo privado del color: sin captura, pero maximo 2 por casilla
+            // y un puente (2+ fichas en la casilla de color) tampoco se ocupa.
+            Casilla casillaDestino = tablero.getCasillaPorProgreso(color, destino);
+            return casillaDestino.cantidadFichas() < MAX_FICHAS_POR_CASILLA
+                    && !hayBarrera(casillaDestino);
         }
         Casilla casillaDestino = tablero.getCasillaPorProgreso(color, destino);
         return puedeAterrizarEnAnillo(casillaDestino, color);
@@ -209,7 +244,17 @@ public final class Reglas {
         if (tablero == null || ficha == null) {
             throw new IllegalArgumentException("Tablero y ficha son obligatorios");
         }
-        return ficha.estaEnCasa() && !hayBarrera(tablero.getInicio(ficha.getColor()));
+        if (!ficha.estaEnCasa()) {
+            return false;
+        }
+        Casilla inicio = tablero.getInicio(ficha.getColor());
+        if (hayBarrera(inicio)) {
+            return false;
+        }
+        if (inicio.cantidadFichas() >= MAX_FICHAS_POR_CASILLA) {
+            return esCapturaEnInicioPermitida(inicio, ficha.getColor());
+        }
+        return true;
     }
 
     public static boolean esDoble(int dado1, int dado2) {

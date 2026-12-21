@@ -35,6 +35,7 @@ public final class ProtocoloRed {
     public static final byte C_LIBERAR_COLOR = 3;
     public static final byte C_INICIAR = 4;
     public static final byte C_ACCION = 5;
+    public static final byte C_OPCION_PUENTES = 6;
 
     // Host -> Cliente
     public static final byte S_ID_CONEXION = 10;
@@ -60,6 +61,7 @@ public final class ProtocoloRed {
 
     public static final class LobbyRed {
         public boolean iniciado;
+        public boolean puentesEnTodas;
         public final List<ConexionInfo> conexiones = new ArrayList<ConexionInfo>();
         public final List<Integer> coloresActivos = new ArrayList<Integer>();
     }
@@ -99,6 +101,7 @@ public final class ProtocoloRed {
         public int inmovColor = -1;
         public int inmovFicha = -1;
         public boolean puedeDeshacer;
+        public boolean puentesEnTodas;
         public final List<Integer> coloresActivos = new ArrayList<Integer>();
         public final FichaRed[][] fichas = new FichaRed[4][4];
         public final List<EntradaRed> piscina = new ArrayList<EntradaRed>();
@@ -110,7 +113,7 @@ public final class ProtocoloRed {
     // ------------------------------------------------------------------
 
     public static EstadoRed desdeGestor(GestorPartida gestor, int secuenciaTirada,
-            int tiradaJugadorId, List<Integer> coloresActivos) {
+            int tiradaJugadorId, List<Integer> coloresActivos, boolean puentesEnTodas) {
         EstadoRed estado = new EstadoRed();
         estado.fase = gestor.getFase().ordinal();
         estado.jugadorActualId = gestor.getColorActual().ordinal();
@@ -131,6 +134,7 @@ public final class ProtocoloRed {
             estado.inmovFicha = inmovilizada.getId();
         }
         estado.puedeDeshacer = gestor.puedeDeshacer();
+        estado.puentesEnTodas = puentesEnTodas;
         if (coloresActivos != null) {
             estado.coloresActivos.addAll(coloresActivos);
         }
@@ -187,6 +191,7 @@ public final class ProtocoloRed {
         for (Integer color : lobby.coloresActivos) {
             salida.writeInt(color.intValue());
         }
+        salida.writeBoolean(lobby.puentesEnTodas);
     }
 
     public static LobbyRed leerLobby(DataInput entrada) throws IOException {
@@ -208,6 +213,7 @@ public final class ProtocoloRed {
         for (int i = 0; i < activos; i++) {
             lobby.coloresActivos.add(Integer.valueOf(entrada.readInt()));
         }
+        lobby.puentesEnTodas = entrada.readBoolean();
         return lobby;
     }
 
@@ -259,6 +265,7 @@ public final class ProtocoloRed {
                 salida.writeInt(id.intValue());
             }
         }
+        salida.writeBoolean(estado.puentesEnTodas);
     }
 
     public static EstadoRed leerEstado(DataInput entrada) throws IOException {
@@ -311,6 +318,7 @@ public final class ProtocoloRed {
             }
             estado.legales.add(mr);
         }
+        estado.puentesEnTodas = entrada.readBoolean();
         return estado;
     }
 

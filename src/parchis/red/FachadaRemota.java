@@ -64,6 +64,7 @@ public class FachadaRemota implements FachadaPartida {
 
     /** Aplica un snapshot completo recibido del host (hilo lector del cliente). */
     public synchronized void aplicarEstado(ProtocoloRed.EstadoRed estado) {
+        parchis.modelo.Reglas.setPuentesEnTodas(estado.puentesEnTodas);
         fase = FaseTurno.values()[estado.fase];
         jugadorActualId = estado.jugadorActualId;
         ganadorId = estado.ganadorId;

@@ -65,6 +65,17 @@ nueva secuencia de tirada.
 - GUI host: lobby (reclamar 2 colores) → iniciar → tablero con "Tus colores: J1, J2" y
   tirada animada con resultado del host (3,2 sin 5 → Pasar turno).
 
+## Ocupacion maxima y variante de puentes
+- Maximo **2 fichas por casilla** en todo el tablero (anillo y pasillo): aterrizar sobre una
+  casilla con 2 fichas es ilegal (nunca detenerse ahi; por eso ya no se come a una pareja
+  en blanca). Unica excepcion: la captura de inicio con 2 rivales de jugadores distintos
+  (aterriza y captura al siguiente, volviendo a quedar en 2).
+- Variante de puentes (menu de opciones, por defecto "solo en seguras"): con 2 fichas del
+  mismo jugador en blanca no hay barrera (se cruza por encima, no se aterriza); con la
+  variante "en todas las casillas" tampoco se cruza. En grises/de color el puente siempre
+  bloquea paso y aterrizaje. La opcion se elige en el menu local y en el lobby de red
+  (el host la aplica y la sincroniza en lobby/estado: `Reglas.setPuentesEnTodas`).
+
 ## Pendientes para Fase 4 (Android)
 - Proyecto Android/Gradle + backend libGDX Android; el paquete `red` y `comandos` se
   reutilizan tal cual (Java puro, sin libGDX). La vista de lobby/partida se adapta a

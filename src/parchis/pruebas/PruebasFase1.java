@@ -585,7 +585,7 @@ public class PruebasFase1 {
             }
         });
 
-        caso("blanca sin barrera: 2 rivales se capturan y no bloquean el paso", new Caso() {
+        caso("blanca con 2 fichas: se puede cruzar pero nunca detenerse (maximo 2)", new Caso() {
             public void ejecutar() {
                 GestorPartida g = partida(2, 5);
                 Jugador rojo = g.getJugador(ROJO);
@@ -594,45 +594,54 @@ public class PruebasFase1 {
                 Ficha f1 = rojo.getFicha(1);
                 colocar(g, ROJO, 0, 1);
                 colocar(g, ROJO, 1, 40);
-                colocarEnAnillo(g, AZUL, 0, 8); // dos azules en blanca (progreso rojo 3, anillo 7)
+                colocarEnAnillo(g, AZUL, 0, 8); // dos azules en blanca (progreso rojo 3, anillo 8)
                 colocarEnAnillo(g, AZUL, 1, 8);
                 afirmar(!Reglas.hayBarrera(g.getTablero().getCasillaAnillo(8)),
-                        "Dos fichas iguales en blanca NO forman barrera");
+                        "Dos fichas iguales en blanca NO forman barrera (regla por defecto)");
 
                 g.tirarDados();
                 List<Movimiento> ms = g.obtenerMovimientosLegales();
-                afirmar(hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 2),
-                        "Puede aterrizar en la blanca con 2 rivales (los captura)");
+                afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 2),
+                        "Nunca detenerse sobre una casilla con 2 fichas (no se come a ambas)");
                 afirmar(hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 5),
-                        "Puede pasar por la blanca con 2 rivales sin bloqueo");
+                        "Si puede cruzar por encima de la pareja en blanca sin bloqueo");
+                afirmar(hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 7),
+                        "Y tambien con el combinado 2+5");
 
-                g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER, 2));
-                igual(3, f0.getProgreso(), "f0 aterrizo en la blanca 3");
-                afirmar(azul.getFicha(0).estaEnCasa() && azul.getFicha(1).estaEnCasa(),
-                        "Ambas fichas azules fueron capturadas");
-                igual(4, g.getTablero().getCasa(AZUL).cantidadFichas(), "Casa azul completa");
-                igual(1, g.getTablero().getCasillaAnillo(8).cantidadFichas(), "Solo queda f0 en la casilla");
-                int[] bonus = contarBonuses(g.getPiscina());
-                igual(2, bonus[0], "Dos bonus +10 por dos capturas");
-                igual(20, bonus[1], "Total de bonus = 20");
+                g.ejecutarMovimiento(buscar(ms, f0, Movimiento.Tipo.MOVER, 5));
+                igual(6, f0.getProgreso(), "Cruzo la pareja y aterrizo mas alla");
+                afirmar(azul.getFicha(0).estaEnTablero() && azul.getFicha(1).estaEnTablero(),
+                        "Las dos azules siguen en su casilla (nadie se las comio)");
+                igual(2, g.getTablero().getCasillaAnillo(8).cantidadFichas(), "La blanca conserva sus 2 fichas");
 
                 ms = g.obtenerMovimientosLegales();
-                afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 10),
-                        "f0 quedo inmovilizada tras capturar (hay otra ficha en juego)");
-                afirmar(!hayMovimiento(ms, f0, Movimiento.Tipo.MOVER, 5),
-                        "La capturadora tampoco puede mover el dado 5 restante");
-                afirmar(hayMovimiento(ms, f1, Movimiento.Tipo.MOVER, 10),
-                        "f1 puede usar los +10");
-                g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 10));
-                igual(50, f1.getProgreso(), "f1 uso el primer +10");
-                ms = g.obtenerMovimientosLegales();
-                g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 10));
-                igual(60, f1.getProgreso(), "f1 uso el segundo +10");
-                ms = g.obtenerMovimientosLegales();
-                g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 5));
-                igual(65, f1.getProgreso(), "La otra ficha uso el dado 5");
-                igual(3, f0.getProgreso(), "La capturadora no se movio mas");
+                g.ejecutarMovimiento(buscar(ms, f1, Movimiento.Tipo.MOVER, 2));
+                igual(42, f1.getProgreso(), "La otra ficha uso el dado 2 restante");
                 igual(AZUL, g.getColorActual(), "Turno pasa a AZUL");
+            }
+        });
+
+        caso("variante puentes en todas las casillas: la blanca con 2 tampoco se cruza", new Caso() {
+            public void ejecutar() {
+                Reglas.setPuentesEnTodas(true);
+                try {
+                    GestorPartida g = partida(2, 5);
+                    Ficha f0 = g.getJugador(ROJO).getFicha(0);
+                    colocar(g, ROJO, 0, 1);
+                    colocar(g, ROJO, 1, 40);
+                    colocarEnAnillo(g, AZUL, 0, 8);
+                    colocarEnAnillo(g, AZUL, 1, 8);
+                    afirmar(Reglas.hayBarrera(g.getTablero().getCasillaAnillo(8)),
+                            "Con la variante activa, la pareja en blanca es puente");
+                    afirmar(!Reglas.movimientoLegal(g.getTablero(), f0, 2),
+                            "No puede detenerse sobre el puente");
+                    afirmar(!Reglas.movimientoLegal(g.getTablero(), f0, 5),
+                            "Tampoco puede cruzarlo");
+                    afirmar(Reglas.movimientoLegal(g.getTablero(), f0, 1),
+                            "Si puede avanzar 1 y quedarse antes del puente");
+                } finally {
+                    Reglas.setPuentesEnTodas(false);
+                }
             }
         });
 

@@ -27,7 +27,7 @@ Primero PC (Java), luego port a Android reutilizando lógica.
 5. Coronación: entrar en zona central suma +20 a la piscina, mismas reglas que captura. Si la ficha que corona era la única en juego, los +20 se descartan (ya está en meta). Para coronar hace falta el conteo exacto: no se puede pasar de la meta; con varios dados se puede usar solo uno de ellos (o un subconjunto que no se pase). Si la única ficha en juego de un jugador ya está en el pasillo final, su tirada es de un solo dado.
 6. Dobles: tras moverse se vuelve a tirar. Máximo 3 dobles consecutivos; al 3er doble, la ficha más adelantada del jugador que tiró vuelve a su casa y se pasa turno sin mover. Si un jugador sin fichas en tablero obtiene dobles sin 5 (sin salida posible), vuelve a tirar conservando la racha; al 3er doble simplemente se pasa turno (no hay ficha que devolver).
 7. Casillas:
-   - Blancas: captura normal, sin barrera. Apilar hasta 3 fichas del mismo color. Una 3ª ficha de otro jugador no puede aparcarse: se mueve hasta donde permita un dado individual y el resto se descarta. Dos fichas del mismo color en blanca NO forman barrera.
+   - Blancas: captura normal si hay 1 ficha rival. Apilar hasta 2 fichas en total por casilla (nunca 3, sean del color que sean): aterrizar sobre una casilla con 2 fichas es ilegal, nunca detenerse ahí (se puede cruzar por encima). Dos fichas del mismo color en blanca NO forman barrera por defecto (ver variante de puentes).
    - Grises y de color (excepto blanco): ficha no capturable; dos fichas del mismo jugador forman barrera infranqueable hasta que el jugador la libere.
    - Casilla de inicio (color de casa): con 1 ficha rival, cohabitan (no captura). Con 2 fichas de jugadores distintos, se captura la del jugador siguiente más próximo entre los ocupantes.
 8. Sin movimientos legales: botón manual "Pasar turno" (no automático).
@@ -40,6 +40,7 @@ Primero PC (Java), luego port a Android reutilizando lógica.
 - [x] Movimiento compuesto y barreras: las barreras en casillas grises o de color (no blancas) son infranqueables de cualquier manera, incluso para un movimiento compuesto. Las pilas en casillas blancas no son barrera (no bloquean el paso; con 3 fichas solo bloquean el aparcamiento).
 - [x] Sentido y salidas: el recorrido es antihorario (contrario a las manecillas del reloj). Con la numeración mostrada en pantalla, las casillas de salida son la 6, la 23, la 40 y la 57. Las únicas casillas grises son la 1, 13, 18, 30, 35, 47, 52 y 64.
 - [x] Dobles sin fichas fuera: un jugador sin fichas en tablero que saque dobles sin 5 vuelve a tirar hasta el 3er doble; al 3er doble pasa turno sin mover.
+- [x] Ocupación máxima y puentes: máximo 2 fichas por casilla (aterrizar sobre una casilla con 2 es ilegal, salvo la captura especial de inicio con 2 rivales distintos). Los puentes (2 del mismo jugador) bloquean por defecto solo en casillas seguras (grises/de color, también pasillo); en blancas se puede cruzar pero no detenerse. Variante elegible en menú: puentes también en blancas (tampoco se cruzan). Por defecto: solo seguras.
 
 ## 6. Convenciones de código
 - Java estándar, nombres en español para dominio (`Ficha`, `Casilla`, `PiscinaMovimientos`).

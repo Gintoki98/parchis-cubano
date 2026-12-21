@@ -64,6 +64,7 @@ public class VistaParchis extends ApplicationAdapter {
 
     private static final Rectangle RECT_COLOR_LOBBY_0 = new Rectangle(60f, 560f, 270f, 90f);
     private static final Rectangle RECT_INICIAR = new Rectangle(490f, 180f, 300f, 54f);
+    private static final Rectangle RECT_PUENTES = new Rectangle(60f, 180f, 380f, 50f);
     private static final Rectangle RECT_SALIR_LOBBY = new Rectangle(490f, 60f, 300f, 44f);
 
     private static Rectangle rectColorLobby(int colorId) {
@@ -271,7 +272,7 @@ public class VistaParchis extends ApplicationAdapter {
         this.ipRed = null;
         this.puertoRed = 5050;
         this.nombreRed = "Local";
-        this.enLobby = false;
+        this.enLobby = true; // menu inicial local (jugar / opciones de puentes)
         inicializarMapeo();
     }
 
@@ -318,6 +319,9 @@ public class VistaParchis extends ApplicationAdapter {
     }
 
     private void conectarRed() {
+        if (modo == ModoVista.LOCAL) {
+            return;
+        }
         if (modo == ModoVista.HOST) {
             servidorRed = new ServidorPartida(puertoRed);
             if (!servidorRed.start()) {
@@ -453,6 +457,21 @@ public class VistaParchis extends ApplicationAdapter {
     }
 
     private void procesarEntradaLobby() {
+        if (modo == ModoVista.LOCAL) {
+            if (!Gdx.input.justTouched()) {
+                return;
+            }
+            Vector2 pLocal = obtenerPuntero();
+            if (RECT_PUENTES.contains(pLocal.x, pLocal.y)) {
+                parchis.modelo.Reglas.setPuentesEnTodas(!parchis.modelo.Reglas.isPuentesEnTodas());
+            } else if (RECT_INICIAR.contains(pLocal.x, pLocal.y)) {
+                reiniciarPartida();
+                enLobby = false;
+            } else if (RECT_SALIR_LOBBY.contains(pLocal.x, pLocal.y)) {
+                Gdx.app.exit();
+            }
+            return;
+        }
         if (clienteRed == null || !clienteRed.isConectado() || !Gdx.input.justTouched()) {
             if (Gdx.input.justTouched()) {
                 Vector2 p = obtenerPuntero();
@@ -475,6 +494,10 @@ public class VistaParchis extends ApplicationAdapter {
                 return;
             }
         }
+        if (RECT_PUENTES.contains(p.x, p.y) && lobby != null && !lobby.iniciado) {
+            clienteRed.enviarOpcionPuentes(!lobby.puentesEnTodas);
+            return;
+        }
         if (RECT_INICIAR.contains(p.x, p.y) && lobby != null && !lobby.iniciado
                 && contarColoresActivos(lobby) >= 2) {
             clienteRed.iniciarPartida();
@@ -485,7 +508,39 @@ public class VistaParchis extends ApplicationAdapter {
         }
     }
 
+    private void dibujarMenuLocal() {
+        formas.begin(ShapeRenderer.ShapeType.Filled);
+        formas.setColor(PANEL_FONDO);
+        formas.rect(0f, 0f, MUNDO_ANCHO, MUNDO_ALTO);
+        dibujarBotonFondo(RECT_PUENTES, true, BOTON_ACTIVO, false);
+        dibujarBotonFondo(RECT_INICIAR, true, BOTON_OK, false);
+        dibujarBotonFondo(RECT_SALIR_LOBBY, true, BOTON_ACTIVO, false);
+        formas.end();
+
+        lote.begin();
+        izquierdaArriba("Parchis Cubano", 60f, 830f, TEXTO_CLARO, 1.8f);
+        izquierdaArriba("Partida local hot-seat (4 jugadores en este PC).", 60f, 790f, TEXTO_SUAVE, 1.0f);
+        izquierdaArriba("Maximo 2 fichas por casilla: nunca se puede aterrizar sobre una casilla con 2.",
+                60f, 300f, TEXTO_SUAVE, 1.0f);
+        izquierdaArriba("Por defecto, los puentes (2 fichas del mismo jugador) solo bloquean en casillas seguras.",
+                60f, 278f, TEXTO_SUAVE, 1.0f);
+        centroTexto(parchis.modelo.Reglas.isPuentesEnTodas()
+                        ? "Puentes: en todas las casillas"
+                        : "Puentes: solo en seguras",
+                RECT_PUENTES.x + RECT_PUENTES.width / 2f,
+                RECT_PUENTES.y + RECT_PUENTES.height / 2f, TEXTO_CLARO, 1.0f);
+        centroTexto("Jugar partida local", RECT_INICIAR.x + RECT_INICIAR.width / 2f,
+                RECT_INICIAR.y + RECT_INICIAR.height / 2f, TEXTO_CLARO, 1.0f);
+        centroTexto("Salir", RECT_SALIR_LOBBY.x + RECT_SALIR_LOBBY.width / 2f,
+                RECT_SALIR_LOBBY.y + RECT_SALIR_LOBBY.height / 2f, TEXTO_CLARO, 1.0f);
+        lote.end();
+    }
+
     private void dibujarLobby() {
+        if (modo == ModoVista.LOCAL) {
+            dibujarMenuLocal();
+            return;
+        }
         ProtocoloRed.LobbyRed lobby = clienteRed != null ? clienteRed.getLobby() : null;
         int miId = clienteRed != null ? clienteRed.getMiConexionId() : -1;
 
@@ -507,6 +562,7 @@ public class VistaParchis extends ApplicationAdapter {
             }
         }
         boolean puedeIniciar = lobby != null && !lobby.iniciado && contarColoresActivos(lobby) >= 2;
+        dibujarBotonFondo(RECT_PUENTES, lobby != null && !lobby.iniciado, BOTON_ACTIVO, false);
         dibujarBotonFondo(RECT_INICIAR, puedeIniciar, BOTON_OK, false);
         dibujarBotonFondo(RECT_SALIR_LOBBY, true, BOTON_ACTIVO, false);
         formas.end();
@@ -574,6 +630,12 @@ public class VistaParchis extends ApplicationAdapter {
             izquierdaArriba(clienteRed.getUltimoErrorLobby(), 60f, 250f,
                     new Color(1f, 0.55f, 0.45f, 1f), 0.95f);
         }
+        centroTexto(lobby != null && lobby.puentesEnTodas
+                        ? "Puentes: en todas las casillas"
+                        : "Puentes: solo en seguras",
+                RECT_PUENTES.x + RECT_PUENTES.width / 2f,
+                RECT_PUENTES.y + RECT_PUENTES.height / 2f,
+                lobby != null && !lobby.iniciado ? TEXTO_CLARO : TEXTO_SUAVE, 1.0f);
         centroTexto("Iniciar partida", RECT_INICIAR.x + RECT_INICIAR.width / 2f,
                 RECT_INICIAR.y + RECT_INICIAR.height / 2f,
                 puedeIniciar ? TEXTO_CLARO : TEXTO_SUAVE, 1.0f);
